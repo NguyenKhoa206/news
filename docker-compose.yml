@@ -1,0 +1,18 @@
+services:
+  meilisearch:
+    image: getmeili/meilisearch:v1.12
+    container_name: newsup_meilisearch
+    restart: unless-stopped
+    ports:
+      - "7700:7700"
+    environment:
+      MEILI_ENV: development
+      MEILI_MASTER_KEY: newsup_meili_master_key_2026
+      MEILI_NO_ANALYTICS: "true"
+    volumes:
+      - ./docker/meilisearch-data:/meili_data
+    healthcheck:
+      test: ["CMD", "wget", "--no-verbose", "--tries=1", "--spider", "http://127.0.0.1:7700/health"]
+      interval: 10s
+      timeout: 5s
+      retries: 5

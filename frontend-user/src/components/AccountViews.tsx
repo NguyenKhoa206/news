@@ -1,0 +1,954 @@
+"use client";
+
+import React, { useEffect, useState, useSyncExternalStore } from "react";
+import Link from "next/link";
+import { useRouter } from "next/navigation";
+import { clientApi, formatNewsDate } from "@/lib/api";
+import { useAuth } from "@/lib/auth-context";
+import type { User, UserCommentItem } from "@/lib/types";
+
+const subscribeNoop = () => () => { };
+
+function useCmsUrl(): string {
+  return useSyncExternalStore(
+    subscribeNoop,
+    () => `${window.location.protocol}//${window.location.hostname}:5173`,
+    () => "http://localhost:5173"
+  );
+}
+
+function LoggedInQuickNotice({
+  heading,
+  user,
+  logout,
+}: {
+  heading: string;
+  user: User;
+  logout: () => Promise<void>;
+}) {
+  const cmsUrl = useCmsUrl();
+  const isStaff =
+    user.account_type === "admin" ||
+    Boolean(user.role && ["admin", "editor", "author"].includes(user.role.code));
+
+  return (
+    <div className="pt-[15px] mb-[40px]">
+      <h1 className="text-[19px] font-normal uppercase text-[#212b25] leading-[22px] mt-[9px] mb-[27px]">
+        {heading}
+      </h1>
+      <p className="text-[14px] text-[#0c0c0c] mb-[20px]">
+        Bạn đang đăng nhập với tài khoản <strong>{user.full_name}</strong> ({user.email}).
+      </p>
+      <div className="flex flex-wrap gap-3">
+        <Link href="/account" className="btn-newsup-primary">
+          Quản lý tài khoản
+        </Link>
+        {isStaff && (
+          <a
+            href={cmsUrl}
+            target="_blank"
+            rel="noreferrer"
+            className="inline-flex items-center px-[25px] h-[40px] border border-[#eaebf3] text-[#0c0c0c] text-[14px] hover:border-[#32c997] hover:text-[#32c997]"
+          >
+            Mở CMS Quản trị
+          </a>
+        )}
+        <Link
+          href="/"
+          className="inline-flex items-center px-[25px] h-[40px] border border-[#eaebf3] text-[#0c0c0c] text-[14px] hover:border-[#32c997] hover:text-[#32c997]"
+        >
+          Về trang chủ
+        </Link>
+        <button
+          type="button"
+          onClick={() => void logout()}
+          className="h-[40px] px-[25px] border border-[#eaebf3] bg-[#ffffff] text-[#0c0c0c] text-[14px] cursor-pointer hover:border-[#dc2626] hover:text-[#dc2626]"
+        >
+          Đăng xuất
+        </button>
+      </div>
+    </div>
+  );
+}
+
+interface AuthResponse {
+  user: User;
+  token: string;
+  message?: string;
+}
+
+export function AccountLoginForm() {
+  const router = useRouter();
+  const { user, setSession, logout } = useAuth();
+  const [email, setEmail] = useState("");
+  const [password, setPassword] = useState("");
+  const [submitting, setSubmitting] = useState(false);
+  const [error, setError] = useState("");
+
+  const [recoverEmail, setRecoverEmail] = useState("");
+  const [recoverStep, setRecoverStep] = useState<1 | 2>(1);
+  const [resetCode, setResetCode] = useState("");
+  const [newPassword, setNewPassword] = useState("");
+  const [confirmPassword, setConfirmPassword] = useState("");
+  const [recovering, setRecovering] = useState(false);
+  const [recoverFeedback, setRecoverFeedback] = useState<{ ok: boolean; text: string } | null>(null);
+
+  const handleSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setError("");
+    setSubmitting(true);
+    try {
+      const res = await clientApi<AuthResponse>("/auth/login", {
+        method: "POST",
+        body: JSON.stringify({ email: email.trim(), password }),
+      });
+      setSession(res.user, res.token);
+      router.push("/account");
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Đăng nhập thất bại.");
+    } finally {
+      setSubmitting(false);
+    }
+  };
+
+  const handleRecoverRequest = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setRecoverFeedback(null);
+    setRecovering(true);
+    try {
+      const res = await clientApi<{ message: string }>("/auth/recover", {
+        method: "POST",
+        body: JSON.stringify({ email: recoverEmail.trim() }),
+      });
+      setRecoverFeedback({ ok: true, text: res.message });
+      setRecoverStep(2);
+    } catch (err) {
+      setRecoverFeedback({
+        ok: false,
+        text: err instanceof Error ? err.message : "Không thể gửi yêu cầu khôi phục mật khẩu.",
+      });
+    } finally {
+      setRecovering(false);
+    }
+  };
+
+  const handleResetPassword = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setRecoverFeedback(null);
+    if (newPassword !== confirmPassword) {
+      setRecoverFeedback({ ok: false, text: "Mật khẩu xác nhận không khớp." });
+      return;
+    }
+    setRecovering(true);
+    try {
+      const res = await clientApi<{ message: string }>("/auth/reset-password", {
+        method: "POST",
+        body: JSON.stringify({
+          email: recoverEmail.trim(),
+          code: resetCode.trim(),
+          password: newPassword,
+          password_confirmation: confirmPassword,
+        }),
+      });
+      setEmail(recoverEmail.trim());
+      setPassword("");
+      setRecoverStep(1);
+      setResetCode("");
+      setNewPassword("");
+      setConfirmPassword("");
+      setRecoverFeedback({ ok: true, text: res.message });
+    } catch (err) {
+      setRecoverFeedback({
+        ok: false,
+        text: err instanceof Error ? err.message : "Đặt lại mật khẩu thất bại.",
+      });
+    } finally {
+      setRecovering(false);
+    }
+  };
+
+  if (user) {
+    return <LoggedInQuickNotice heading="ĐĂNG NHẬP TÀI KHOẢN" user={user} logout={logout} />;
+  }
+
+  return (
+    <div className="pt-[15px] mb-[40px]">
+      <h1 className="text-[19px] font-normal uppercase text-[#212b25] leading-[22px] mt-[9px] mb-[27px]">
+        ĐĂNG NHẬP TÀI KHOẢN
+      </h1>
+
+      <div className="grid grid-cols-1 lg:grid-cols-12 gap-[30px]">
+        {/* Cột trái: Đăng nhập */}
+        <div className="lg:col-span-6">
+          <span className="text-[14px] text-[#0c0c0c] inline-block">
+            Nếu bạn đã có tài khoản, đăng nhập tại đây.
+          </span>
+
+          <form onSubmit={handleSubmit} className="mt-[35px]">
+            {error && <div className="text-[14px] text-[#dc2626] mb-[12px]">{error}</div>}
+
+            <fieldset className="border-0 p-0 m-0 mb-[15px]">
+              <label htmlFor="customer_email" className="block text-[14px] font-normal text-[#0c0c0c] mb-[6px]">
+                Email <span>*</span>
+              </label>
+              <input
+                id="customer_email"
+                type="text"
+                required
+                value={email}
+                onChange={(e) => setEmail(e.target.value)}
+                placeholder="Email"
+                className="newsup-input h-[40px] px-[20px]"
+              />
+            </fieldset>
+
+            <fieldset className="border-0 p-0 m-0 mb-[15px]">
+              <label htmlFor="customer_password" className="block text-[14px] font-normal text-[#0c0c0c] mb-[6px]">
+                Mật khẩu <span>*</span>
+              </label>
+              <input
+                id="customer_password"
+                type="password"
+                required
+                value={password}
+                onChange={(e) => setPassword(e.target.value)}
+                placeholder="Mật khẩu"
+                className="newsup-input h-[40px] px-[20px]"
+              />
+            </fieldset>
+
+            <div className="mt-[25px] flex items-center">
+              <button type="submit" disabled={submitting} className="btn-newsup-primary">
+                {submitting ? "Đang xử lý..." : "Đăng nhập"}
+              </button>
+              <Link
+                href="/account/register"
+                className="ml-[20px] underline text-[14px] text-[#0c0c0c] hover:text-[#32c997]"
+              >
+                Đăng ký
+              </Link>
+            </div>
+          </form>
+        </div>
+
+        {/* Cột phải: Quên mật khẩu (khớp layout Sapo NewsUp + hỗ trợ xác nhận OTP đặt lại mật khẩu) */}
+        <div className="lg:col-span-6">
+          <span className="block text-[14px] text-[#0c0c0c] mb-[5px]">
+            Bạn quên mật khẩu? Nhập địa chỉ email để lấy lại mật khẩu qua email.
+          </span>
+
+          {recoverStep === 1 ? (
+            <form onSubmit={handleRecoverRequest} className="mt-[35px]">
+              {recoverFeedback && (
+                <div
+                  className={`text-[13.5px] mb-[12px] leading-[20px] ${recoverFeedback.ok ? "text-[#32c997]" : "text-[#dc2626]"
+                    }`}
+                >
+                  {recoverFeedback.text}
+                </div>
+              )}
+
+              <div className="flex flex-col sm:flex-row sm:items-start gap-[10px]">
+                <fieldset className="border-0 p-0 m-0 w-full sm:w-[370px]">
+                  <label htmlFor="recover-email" className="block text-[14px] font-normal text-[#0c0c0c] mb-[6px]">
+                    Email <span>*</span>
+                  </label>
+                  <input
+                    id="recover-email"
+                    type="email"
+                    required
+                    value={recoverEmail}
+                    onChange={(e) => setRecoverEmail(e.target.value)}
+                    placeholder="Email"
+                    className="newsup-input h-[40px] px-[20px]"
+                  />
+                </fieldset>
+
+                <div className="sm:pt-[29px]">
+                  <button type="submit" disabled={recovering} className="btn-newsup-primary whitespace-nowrap">
+                    {recovering ? "Đang gửi..." : "Lấy lại mật khẩu"}
+                  </button>
+                </div>
+              </div>
+            </form>
+          ) : (
+            <form onSubmit={handleResetPassword} className="mt-[25px] max-w-[460px]">
+              {recoverFeedback && (
+                <div
+                  className={`text-[13.5px] mb-[12px] leading-[20px] ${recoverFeedback.ok ? "text-[#32c997]" : "text-[#dc2626]"
+                    }`}
+                >
+                  {recoverFeedback.text}
+                </div>
+              )}
+
+              <fieldset className="border-0 p-0 m-0 mb-[12px]">
+                <label htmlFor="reset-code" className="block text-[14px] font-normal text-[#0c0c0c] mb-[6px]">
+                  Mã xác thực (6 chữ số) <span>*</span>
+                </label>
+                <input
+                  id="reset-code"
+                  type="text"
+                  inputMode="numeric"
+                  required
+                  maxLength={6}
+                  value={resetCode}
+                  onChange={(e) => setResetCode(e.target.value.replace(/\D/g, ""))}
+                  placeholder="Nhập mã 6 số"
+                  className="newsup-input h-[40px] px-[20px]"
+                />
+              </fieldset>
+
+              <fieldset className="border-0 p-0 m-0 mb-[12px]">
+                <label htmlFor="reset-new-password" className="block text-[14px] font-normal text-[#0c0c0c] mb-[6px]">
+                  Mật khẩu mới (tối thiểu 6 ký tự) <span>*</span>
+                </label>
+                <input
+                  id="reset-new-password"
+                  type="password"
+                  required
+                  minLength={6}
+                  value={newPassword}
+                  onChange={(e) => setNewPassword(e.target.value)}
+                  placeholder="Mật khẩu mới"
+                  className="newsup-input h-[40px] px-[20px]"
+                />
+              </fieldset>
+
+              <fieldset className="border-0 p-0 m-0 mb-[15px]">
+                <label htmlFor="reset-confirm-password" className="block text-[14px] font-normal text-[#0c0c0c] mb-[6px]">
+                  Xác nhận mật khẩu mới <span>*</span>
+                </label>
+                <input
+                  id="reset-confirm-password"
+                  type="password"
+                  required
+                  minLength={6}
+                  value={confirmPassword}
+                  onChange={(e) => setConfirmPassword(e.target.value)}
+                  placeholder="Nhập lại mật khẩu mới"
+                  className="newsup-input h-[40px] px-[20px]"
+                />
+              </fieldset>
+
+              <div className="flex flex-wrap items-center gap-4">
+                <button type="submit" disabled={recovering} className="btn-newsup-primary">
+                  {recovering ? "Đang cập nhật..." : "Đặt lại mật khẩu"}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setRecoverStep(1);
+                    setRecoverFeedback(null);
+                  }}
+                  className="bg-transparent border-0 p-0 underline text-[14px] text-[#0c0c0c] cursor-pointer hover:text-[#32c997]"
+                >
+                  Đổi email / Gửi lại mã
+                </button>
+              </div>
+            </form>
+          )}
+        </div>
+      </div>
+    </div>
+  );
+}
+
+export function AccountRegisterForm() {
+  const router = useRouter();
+  const { user, setSession, logout } = useAuth();
+  const [lastName, setLastName] = useState("");
+  const [firstName, setFirstName] = useState("");
+  const [email, setEmail] = useState("");
+  const [password, setPassword] = useState("");
+  const [phone, setPhone] = useState("");
+  const [submitting, setSubmitting] = useState(false);
+  const [error, setError] = useState("");
+
+  const handleSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setError("");
+    setSubmitting(true);
+    try {
+      const res = await clientApi<AuthResponse>("/auth/register", {
+        method: "POST",
+        body: JSON.stringify({
+          last_name: lastName.trim(),
+          first_name: firstName.trim(),
+          full_name: `${lastName.trim()} ${firstName.trim()}`.trim(),
+          email: email.trim(),
+          password,
+          phone: phone.trim(),
+        }),
+      });
+      setSession(res.user, res.token);
+      router.push("/account");
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Đăng ký thất bại.");
+    } finally {
+      setSubmitting(false);
+    }
+  };
+
+  if (user) {
+    return <LoggedInQuickNotice heading="ĐĂNG KÝ TÀI KHOẢN" user={user} logout={logout} />;
+  }
+
+  return (
+    <div className="pt-[15px] mb-[40px]">
+      <h1 className="text-[19px] font-normal uppercase text-[#212b25] leading-[22px] mt-[9px] mb-[27px]">
+        ĐĂNG KÝ TÀI KHOẢN
+      </h1>
+
+      <span className="text-[14px] text-[#0c0c0c] inline-block">
+        Nếu chưa có tài khoản vui lòng đăng ký tại đây
+      </span>
+
+      <form onSubmit={handleSubmit} className="mt-[35px]">
+        {error && <div className="text-[14px] text-[#dc2626] mb-[12px]">{error}</div>}
+
+        <div className="grid grid-cols-1 md:grid-cols-2 gap-x-[30px]">
+          <fieldset className="border-0 p-0 m-0 mb-[15px]">
+            <label htmlFor="lastName" className="block text-[14px] font-normal text-[#0c0c0c] mb-[6px]">
+              Họ<span>*</span>
+            </label>
+            <input
+              id="lastName"
+              type="text"
+              required
+              value={lastName}
+              onChange={(e) => setLastName(e.target.value)}
+              placeholder=""
+              className="newsup-input h-[40px] px-[20px]"
+            />
+          </fieldset>
+
+          <fieldset className="border-0 p-0 m-0 mb-[15px]">
+            <label htmlFor="firstName" className="block text-[14px] font-normal text-[#0c0c0c] mb-[6px]">
+              Tên <span>*</span>
+            </label>
+            <input
+              id="firstName"
+              type="text"
+              required
+              value={firstName}
+              onChange={(e) => setFirstName(e.target.value)}
+              placeholder=""
+              className="newsup-input h-[40px] px-[20px]"
+            />
+          </fieldset>
+
+          <fieldset className="border-0 p-0 m-0 mb-[15px]">
+            <label htmlFor="email" className="block text-[14px] font-normal text-[#0c0c0c] mb-[6px]">
+              Email <span>*</span>
+            </label>
+            <input
+              id="email"
+              type="email"
+              required
+              value={email}
+              onChange={(e) => setEmail(e.target.value)}
+              placeholder=""
+              className="newsup-input h-[40px] px-[20px]"
+            />
+          </fieldset>
+
+          <fieldset className="border-0 p-0 m-0 mb-[15px]">
+            <label htmlFor="password" className="block text-[14px] font-normal text-[#0c0c0c] mb-[6px]">
+              Mật khẩu <span>*</span>
+            </label>
+            <input
+              id="password"
+              type="password"
+              required
+              minLength={6}
+              value={password}
+              onChange={(e) => setPassword(e.target.value)}
+              placeholder=""
+              className="newsup-input h-[40px] px-[20px]"
+            />
+          </fieldset>
+
+          <fieldset className="border-0 p-0 m-0 mb-[15px]">
+            <label htmlFor="phone" className="block text-[14px] font-normal text-[#0c0c0c] mb-[6px]">
+              Số điện thoại: <span>*</span>
+            </label>
+            <input
+              id="phone"
+              type="tel"
+              inputMode="numeric"
+              required
+              value={phone}
+              onChange={(e) => setPhone(e.target.value.replace(/\D/g, ""))}
+              placeholder="Điện thoại*"
+              className="newsup-input h-[40px] px-[20px]"
+            />
+          </fieldset>
+        </div>
+
+        <div className="mt-[15px] flex items-center">
+          <button type="submit" disabled={submitting} className="btn-newsup-primary">
+            {submitting ? "Đang tạo..." : "Đăng ký"}
+          </button>
+          <Link
+            href="/account/login"
+            className="ml-[20px] underline text-[14px] text-[#0c0c0c] hover:text-[#32c997]"
+          >
+            Đăng nhập
+          </Link>
+        </div>
+      </form>
+    </div>
+  );
+}
+
+const COMMENT_STATUS_LABEL: Record<UserCommentItem["status"], { text: string; cls: string }> = {
+  approved: { text: "Đã duyệt", cls: "text-[#32c997]" },
+  pending: { text: "Chờ duyệt", cls: "text-[#d97706]" },
+  hidden: { text: "Đã ẩn", cls: "text-[#898989]" },
+  rejected: { text: "Từ chối", cls: "text-[#dc2626]" },
+};
+
+function ProfileEditorForm({
+  user,
+  token,
+  refreshUser,
+  logout,
+}: {
+  user: User;
+  token: string;
+  refreshUser: () => Promise<void>;
+  logout: () => Promise<void>;
+}) {
+  const cmsUrl = useCmsUrl();
+  const [activeTab, setActiveTab] = useState<"info" | "comments" | "password">("info");
+  const [fullName, setFullName] = useState(user.full_name);
+  const [bio, setBio] = useState(user.bio ?? "");
+  const [editingInfo, setEditingInfo] = useState(false);
+  const [currentPassword, setCurrentPassword] = useState("");
+  const [newPassword, setNewPassword] = useState("");
+  const [confirmNewPassword, setConfirmNewPassword] = useState("");
+  const [saving, setSaving] = useState(false);
+  const [feedback, setFeedback] = useState<{ ok: boolean; text: string } | null>(null);
+  const [pwFeedback, setPwFeedback] = useState<{ ok: boolean; text: string } | null>(null);
+  const [myComments, setMyComments] = useState<UserCommentItem[]>([]);
+  const [commentsLoaded, setCommentsLoaded] = useState(false);
+
+  const isStaff =
+    user.account_type === "admin" ||
+    Boolean(user.role && ["admin", "editor", "author"].includes(user.role.code));
+
+  useEffect(() => {
+    let active = true;
+    Promise.resolve().then(async () => {
+      try {
+        const res = await clientApi<{ comments: UserCommentItem[] }>("/auth/comments", { token });
+        if (active) setMyComments(res.comments);
+      } catch {
+        // Bỏ qua nếu phiên vừa hết hạn
+      } finally {
+        if (active) setCommentsLoaded(true);
+      }
+    });
+    return () => {
+      active = false;
+    };
+  }, [token]);
+
+  const handleSaveProfile = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setFeedback(null);
+    setSaving(true);
+    try {
+      await clientApi("/auth/me", {
+        method: "PATCH",
+        token,
+        body: JSON.stringify({
+          full_name: fullName.trim(),
+          bio: bio.trim(),
+        }),
+      });
+      await refreshUser();
+      setEditingInfo(false);
+      setFeedback({ ok: true, text: "Đã cập nhật thông tin tài khoản thành công." });
+    } catch (err) {
+      setFeedback({ ok: false, text: err instanceof Error ? err.message : "Cập nhật thất bại." });
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const handleChangePassword = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setPwFeedback(null);
+
+    if (!currentPassword.trim()) {
+      setPwFeedback({ ok: false, text: "Vui lòng nhập mật khẩu cũ." });
+      return;
+    }
+    if (newPassword.length < 6) {
+      setPwFeedback({ ok: false, text: "Mật khẩu mới phải có ít nhất 6 ký tự." });
+      return;
+    }
+    if (newPassword !== confirmNewPassword) {
+      setPwFeedback({ ok: false, text: "Xác nhận lại mật khẩu không khớp." });
+      return;
+    }
+
+    setSaving(true);
+    try {
+      await clientApi("/auth/me", {
+        method: "PATCH",
+        token,
+        body: JSON.stringify({
+          current_password: currentPassword,
+          new_password: newPassword,
+        }),
+      });
+      setCurrentPassword("");
+      setNewPassword("");
+      setConfirmNewPassword("");
+      setPwFeedback({ ok: true, text: "Đổi mật khẩu thành công." });
+    } catch (err) {
+      setPwFeedback({ ok: false, text: err instanceof Error ? err.message : "Đổi mật khẩu thất bại." });
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  return (
+    <section className="py-[20px] mb-[30px]">
+      <div className="grid grid-cols-1 lg:grid-cols-12 gap-[30px]">
+        {/* Cột trái .col-left-ac (25% = 3 cột, phẳng chuẩn Sapo NewsUp) */}
+        <div className="lg:col-span-3">
+          <div className="block-account">
+            <h5 className="text-[19px] font-normal uppercase text-[#212B25] leading-[22px] mt-0 mb-[7px]">
+              TRANG TÀI KHOẢN
+            </h5>
+            <p className="text-[14px] font-bold text-[#212B25] leading-[16px] mt-0 mb-[28px]">
+              Xin chào, <span className="text-[#32c997]">{user.full_name} !</span>
+            </p>
+
+            <ul className="m-0 p-0 list-none">
+              <li>
+                <button
+                  type="button"
+                  onClick={() => setActiveTab("info")}
+                  className={`bg-transparent border-0 p-0 mb-[22px] block text-[14px] font-normal cursor-pointer text-left ${activeTab === "info" ? "text-[#32c997]" : "text-[#212B25] hover:text-[#32c997]"
+                    }`}
+                >
+                  Thông tin tài khoản
+                </button>
+              </li>
+              <li>
+                <button
+                  type="button"
+                  onClick={() => setActiveTab("comments")}
+                  className={`bg-transparent border-0 p-0 mb-[22px] block text-[14px] font-normal cursor-pointer text-left ${activeTab === "comments" ? "text-[#32c997]" : "text-[#212B25] hover:text-[#32c997]"
+                    }`}
+                >
+                  Bình luận của tôi ({myComments.length})
+                </button>
+              </li>
+              <li>
+                <button
+                  type="button"
+                  onClick={() => setActiveTab("password")}
+                  className={`bg-transparent border-0 p-0 mb-[22px] block text-[14px] font-normal cursor-pointer text-left ${activeTab === "password" ? "text-[#32c997]" : "text-[#212B25] hover:text-[#32c997]"
+                    }`}
+                >
+                  Đổi mật khẩu
+                </button>
+              </li>
+              {isStaff && (
+                <li>
+                  <a
+                    href={cmsUrl}
+                    target="_blank"
+                    rel="noreferrer"
+                    className="mb-[22px] block text-[14px] font-normal text-[#212B25] hover:text-[#32c997]"
+                  >
+                    Quản trị CMS
+                  </a>
+                </li>
+              )}
+              <li>
+                <button
+                  type="button"
+                  onClick={() => void logout()}
+                  className="bg-transparent border-0 p-0 mb-[22px] block text-[14px] font-normal text-[#212B25] hover:text-[#32c997] cursor-pointer text-left"
+                >
+                  Đăng xuất
+                </button>
+              </li>
+            </ul>
+          </div>
+        </div>
+
+        {/* Cột phải .col-right-ac (75% = 9 cột, phẳng chuẩn Sapo NewsUp) */}
+        <div className="lg:col-span-9">
+          {activeTab === "info" && (
+            <div>
+              <h1 className="text-[19px] font-normal uppercase text-[#212B25] leading-[22px] mt-0 mb-[27px]">
+                THÔNG TIN TÀI KHOẢN
+              </h1>
+
+              <div className="mb-[30px] text-[14px] text-[#0c0c0c] space-y-[12px]">
+                <p className="m-0">
+                  <strong>Họ tên:</strong> {user.full_name}
+                </p>
+                <p className="m-0">
+                  <strong>Email:</strong> {user.email}
+                </p>
+                <p className="m-0">
+                  <strong>Tên đăng nhập:</strong> @{user.username}
+                </p>
+                <p className="m-0">
+                  <strong>Giới thiệu / SĐT:</strong> {user.bio?.trim() ? user.bio : "Chưa cập nhật"}
+                </p>
+              </div>
+
+              {feedback && (
+                <p className={`text-[13.5px] mb-[15px] ${feedback.ok ? "text-[#32c997]" : "text-[#dc2626]"}`}>
+                  {feedback.text}
+                </p>
+              )}
+
+              {!editingInfo ? (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setFeedback(null);
+                    setEditingInfo(true);
+                  }}
+                  className="btn-newsup-primary"
+                >
+                  Cập nhật thông tin
+                </button>
+              ) : (
+                <form onSubmit={handleSaveProfile} className="max-w-[570px] mt-[20px]">
+                  <fieldset className="border-0 p-0 m-0 mb-[15px]">
+                    <label htmlFor="acc-fullname" className="block text-[14px] font-normal text-[#0c0c0c] mb-[6px]">
+                      Họ và tên <span>*</span>
+                    </label>
+                    <input
+                      id="acc-fullname"
+                      type="text"
+                      required
+                      value={fullName}
+                      onChange={(e) => setFullName(e.target.value)}
+                      className="newsup-input"
+                    />
+                  </fieldset>
+
+                  <fieldset className="border-0 p-0 m-0 mb-[15px]">
+                    <label htmlFor="acc-bio" className="block text-[14px] font-normal text-[#0c0c0c] mb-[6px]">
+                      Giới thiệu / Điện thoại liên hệ
+                    </label>
+                    <textarea
+                      id="acc-bio"
+                      rows={3}
+                      value={bio}
+                      onChange={(e) => setBio(e.target.value)}
+                      placeholder="Thông tin giới thiệu bản thân hoặc số điện thoại..."
+                      className="newsup-input min-h-[90px]"
+                    />
+                  </fieldset>
+
+                  <div className="flex items-center mt-[20px]">
+                    <button type="submit" disabled={saving} className="btn-newsup-primary">
+                      {saving ? "Đang lưu..." : "Lưu thay đổi"}
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setEditingInfo(false);
+                        setFullName(user.full_name);
+                        setBio(user.bio ?? "");
+                      }}
+                      className="ml-[20px] bg-transparent border-0 p-0 underline text-[14px] text-[#0c0c0c] hover:text-[#32c997] cursor-pointer"
+                    >
+                      Hủy
+                    </button>
+                  </div>
+                </form>
+              )}
+            </div>
+          )}
+
+          {activeTab === "comments" && (
+            <div>
+              <h1 className="text-[19px] font-normal uppercase text-[#212B25] leading-[22px] mt-0 mb-[27px]">
+                BÌNH LUẬN CỦA TÔI
+              </h1>
+
+              {!commentsLoaded ? (
+                <p className="text-[14px] text-[#898989] m-0">Đang tải bình luận...</p>
+              ) : myComments.length === 0 ? (
+                <p className="text-[14px] text-[#0c0c0c] m-0">Bạn chưa gửi bình luận nào.</p>
+              ) : (
+                <div className="overflow-x-auto">
+                  <table className="w-full border-collapse text-[14px]">
+                    <thead>
+                      <tr className="border-b border-[#dee2e6] text-left">
+                        <th className="py-[10px] pr-[12px] font-semibold text-[#0c0c0c]">Bài viết</th>
+                        <th className="py-[10px] px-[12px] font-semibold text-[#0c0c0c]">Nội dung</th>
+                        <th className="py-[10px] px-[12px] font-semibold text-[#0c0c0c] whitespace-nowrap">Ngày gửi</th>
+                        <th className="py-[10px] pl-[12px] font-semibold text-[#0c0c0c] whitespace-nowrap">Trạng thái</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {myComments.map((c) => {
+                        const st = COMMENT_STATUS_LABEL[c.status];
+                        return (
+                          <tr key={c.id} className="border-b border-[#eaebf3]">
+                            <td className="py-[14px] pr-[12px] align-top">
+                              {c.article ? (
+                                <Link href={`/${c.article.slug}`} className="text-[#2F80ED] hover:text-[#32c997]">
+                                  {c.article.title}
+                                </Link>
+                              ) : (
+                                "Bài viết"
+                              )}
+                            </td>
+                            <td className="py-[14px] px-[12px] align-top text-[#1b1b1b] whitespace-pre-line">
+                              {c.content}
+                            </td>
+                            <td className="py-[14px] px-[12px] align-top text-[#898989] whitespace-nowrap">
+                              {formatNewsDate(c.created_at)}
+                            </td>
+                            <td className={`py-[14px] pl-[12px] align-top font-semibold whitespace-nowrap ${st.cls}`}>
+                              {st.text}
+                            </td>
+                          </tr>
+                        );
+                      })}
+                    </tbody>
+                  </table>
+                </div>
+              )}
+            </div>
+          )}
+
+          {activeTab === "password" && (
+            <div>
+              <h1 className="text-[19px] font-normal uppercase text-[#212B25] leading-[22px] mt-0 mb-[18px]">
+                ĐỔI MẬT KHẨU
+              </h1>
+              <p className="text-[14px] text-[#0c0c0c] mb-[25px]">
+                Để đảm bảo tính bảo mật bạn vui lòng đặt lại mật khẩu với ít nhất 6 ký tự.
+              </p>
+
+              <form onSubmit={handleChangePassword} className="max-w-[570px]">
+                {pwFeedback && (
+                  <div className={`text-[13.5px] mb-[12px] ${pwFeedback.ok ? "text-[#32c997]" : "text-[#dc2626]"}`}>
+                    {pwFeedback.text}
+                  </div>
+                )}
+
+                <fieldset className="border-0 p-0 m-0 mb-[15px]">
+                  <label htmlFor="acc-cur-pw" className="block text-[14px] font-normal text-[#0c0c0c] mb-[6px]">
+                    Mật khẩu cũ <span>*</span>
+                  </label>
+                  <input
+                    id="acc-cur-pw"
+                    type="password"
+                    required
+                    value={currentPassword}
+                    onChange={(e) => setCurrentPassword(e.target.value)}
+                    placeholder="Mật khẩu cũ"
+                    className="newsup-input"
+                  />
+                </fieldset>
+
+                <fieldset className="border-0 p-0 m-0 mb-[15px]">
+                  <label htmlFor="acc-new-pw" className="block text-[14px] font-normal text-[#0c0c0c] mb-[6px]">
+                    Mật khẩu mới <span>*</span>
+                  </label>
+                  <input
+                    id="acc-new-pw"
+                    type="password"
+                    required
+                    minLength={6}
+                    value={newPassword}
+                    onChange={(e) => setNewPassword(e.target.value)}
+                    placeholder="Mật khẩu mới"
+                    className="newsup-input"
+                  />
+                </fieldset>
+
+                <fieldset className="border-0 p-0 m-0 mb-[15px]">
+                  <label htmlFor="acc-confirm-pw" className="block text-[14px] font-normal text-[#0c0c0c] mb-[6px]">
+                    Xác nhận lại mật khẩu <span>*</span>
+                  </label>
+                  <input
+                    id="acc-confirm-pw"
+                    type="password"
+                    required
+                    minLength={6}
+                    value={confirmNewPassword}
+                    onChange={(e) => setConfirmNewPassword(e.target.value)}
+                    placeholder="Xác nhận lại mật khẩu"
+                    className="newsup-input"
+                  />
+                </fieldset>
+
+                <div className="mt-[25px]">
+                  <button type="submit" disabled={saving} className="btn-newsup-primary">
+                    {saving ? "Đang cập nhật..." : "Đặt lại mật khẩu"}
+                  </button>
+                </div>
+              </form>
+            </div>
+          )}
+        </div>
+      </div>
+    </section>
+  );
+}
+
+export function AccountProfilePanel() {
+  const { user, token, loading, refreshUser, logout } = useAuth();
+
+  if (loading) {
+    return (
+      <div className="py-[30px] text-[#898989] text-[14px]">
+        Đang tải thông tin tài khoản...
+      </div>
+    );
+  }
+
+  if (!user || !token) {
+    return (
+      <div className="pt-[15px] mb-[40px]">
+        <h1 className="text-[19px] font-normal uppercase text-[#212b25] leading-[22px] mt-[9px] mb-[27px]">
+          TÀI KHOẢN
+        </h1>
+        <p className="text-[14px] text-[#0c0c0c] mb-[20px]">
+          Vui lòng đăng nhập hoặc đăng ký tài khoản mới để quản lý thông tin cá nhân.
+        </p>
+        <div className="flex flex-wrap gap-3">
+          <Link href="/account/login" className="btn-newsup-primary">
+            Đăng nhập
+          </Link>
+          <Link
+            href="/account/register"
+            className="inline-flex items-center px-[25px] h-[40px] border border-[#eaebf3] text-[#0c0c0c] text-[14px] hover:border-[#32c997] hover:text-[#32c997]"
+          >
+            Đăng ký
+          </Link>
+        </div>
+      </div>
+    );
+  }
+
+  return (
+    <ProfileEditorForm
+      key={user.id}
+      user={user}
+      token={token}
+      refreshUser={refreshUser}
+      logout={logout}
+    />
+  );
+}

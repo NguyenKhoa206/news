@@ -1,0 +1,51 @@
+# OS & Editor files
+.DS_Store
+Thumbs.db
+*.log
+.vscode/
+.idea/
+.impeccable/
+
+# Local tools, binaries & runtime data (never push heavy executables or DB dumps)
+tools/
+docker/
+dumps/
+install-docker.bat
+danh-sach-tai-khoan.txt
+
+# Environment & secrets
+.env
+.env.local
+.env.*.local
+backend/.env
+backend/.env.backup
+backend/.env.production
+frontend-user/.env*
+frontend-admin/.env*
+
+# Dependencies & build outputs
+**/node_modules/
+backend/vendor/
+frontend-user/.next/
+frontend-user/out/
+frontend-user/build/
+frontend-admin/dist/
+frontend-admin/dist-ssr/
+
+# Laravel runtime storage & caches
+backend/public/storage
+backend/public/hot
+backend/public/build
+backend/storage/*.key
+backend/storage/logs/*.log
+backend/storage/pail/
+backend/storage/app/public/uploads/
+backend/storage/framework/cache/data/*
+!backend/storage/framework/cache/data/.gitignore
+backend/storage/framework/sessions/*
+!backend/storage/framework/sessions/.gitignore
+backend/storage/framework/views/*.php
+backend/bootstrap/cache/*.php
+!backend/bootstrap/cache/.gitignore
+backend/.phpunit.cache/
+backend/.phpunit.result.cache

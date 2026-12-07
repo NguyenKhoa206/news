@@ -1,0 +1,31 @@
+import type { NextConfig } from "next";
+
+const apiTarget = process.env.API_INTERNAL_URL || "http://127.0.0.1:8000";
+
+const nextConfig: NextConfig = {
+  images: {
+    unoptimized: true,
+  },
+  turbopack: {
+    rules: {
+      "*.css": {
+        loaders: ["@tailwindcss/turbopack"],
+        as: "*.css",
+      },
+    },
+  },
+  async rewrites() {
+    return [
+      {
+        source: "/api/v1/:path*",
+        destination: `${apiTarget}/api/v1/:path*`,
+      },
+      {
+        source: "/storage/:path*",
+        destination: `${apiTarget}/storage/:path*`,
+      },
+    ];
+  },
+};
+
+export default nextConfig;
