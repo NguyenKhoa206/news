@@ -1,4 +1,4 @@
-# NewsUp — Cổng Thông tin Điện tử & Hệ thống Quản trị CMS
+# NewsUpdemo
 
 **NewsUp** là hệ thống cổng tin tức điện tử hoàn chỉnh xây dựng theo kiến trúc **3 tầng tách biệt** (**Laravel REST API** + **Next.js User Portal** + **React Vite Admin CMS**), sử dụng cơ sở dữ liệu **25 bảng MySQL/MariaDB (`newsup_db`)** chuẩn hóa kết hợp **Meilisearch** cho tìm kiếm tiếng Việt nhanh và chính xác.
 
