@@ -41,6 +41,10 @@ Route::prefix('v1')->group(function () {
         Route::post('/login', [AuthController::class, 'login']);
         Route::post('/recover', [AuthController::class, 'recover']);
         Route::post('/reset-password', [AuthController::class, 'resetPassword']);
+        Route::get('/social/{provider}/redirect', [AuthController::class, 'socialRedirect'])
+            ->whereIn('provider', ['google', 'facebook']);
+        Route::get('/social/{provider}/callback', [AuthController::class, 'socialCallback'])
+            ->whereIn('provider', ['google', 'facebook']);
 
         Route::middleware('auth:sanctum')->group(function () {
             Route::post('/logout', [AuthController::class, 'logout']);
@@ -50,8 +54,14 @@ Route::prefix('v1')->group(function () {
         });
     });
 
-    // Dedicated Admin CMS Login (authenticates solely against `admin` table)
-    Route::post('/admin/auth/login', [AuthController::class, 'adminLogin']);
+    // Dedicated Admin CMS Login & Cookie Session (authenticates solely against `admin` table)
+    Route::prefix('admin/auth')->group(function () {
+        Route::post('/login', [AuthController::class, 'adminLogin']);
+        Route::middleware('auth:sanctum')->group(function () {
+            Route::post('/logout', [AuthController::class, 'logout']);
+            Route::get('/me', [AuthController::class, 'me'])->middleware('permission');
+        });
+    });
 
     // Admin & Editorial CMS endpoints with dynamic 5-action permission matrix
     Route::prefix('admin')->middleware(['auth:sanctum', 'permission'])->group(function () {
@@ -210,9 +220,9 @@ Route::prefix('v1')->group(function () {
             ->middleware('permission:media.del');
 
         Route::get('/settings', [AdminEnterpriseController::class, 'settingsIndex'])
-            ->middleware('permission:settings.manage,articles.manage,articles.update');
+            ->middleware('permission:settings.manage,articles.manage,articles.update,banners.manage');
         Route::put('/settings', [AdminEnterpriseController::class, 'settingsUpdate'])
-            ->middleware('permission:settings.edit,settings.update,articles.update');
+            ->middleware('permission:settings.edit,settings.update,articles.update,banners.edit');
 
         Route::get('/logs', [AdminEnterpriseController::class, 'logs'])
             ->middleware('permission:logs.manage');

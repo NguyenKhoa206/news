@@ -3,17 +3,21 @@
 namespace App\Http\Controllers\Api\V1;
 
 use App\Http\Controllers\Controller;
+use App\Http\Middleware\AttachCookieBearerToken;
 use App\Models\Admin;
 use App\Models\AdminLog;
 use App\Models\Member;
 use Carbon\Carbon;
 use Illuminate\Http\JsonResponse;
+use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Facades\Mail;
 use Illuminate\Support\Facades\Validator;
 use Illuminate\Support\Str;
+use Laravel\Socialite\Facades\Socialite;
+use Symfony\Component\HttpFoundation\Response as SymfonyResponse;
 
 
 class AuthController extends Controller
@@ -58,22 +62,8 @@ class AuthController extends Controller
             ], 422);
         }
 
-        $baseUsername = Str::slug(Str::before($email, '@'), '_');
-        if ($baseUsername === '') {
-            $baseUsername = 'reader';
-        }
-        $baseUsername = Str::limit($baseUsername, 40, '');
-        $username = $baseUsername;
-        $suffix = 1;
-        while (Member::query()->where('username', $username)->exists()) {
-            $username = Str::limit($baseUsername, 36, '').'_'.$suffix;
-            $suffix++;
-        }
-
-        $memCode = 'MEM'.strtoupper(Str::random(6));
-        while (Member::query()->where('mem_code', $memCode)->exists()) {
-            $memCode = 'MEM'.strtoupper(Str::random(6));
-        }
+        $username = $this->generateUniqueUsername(Str::before($email, '@'));
+        $memCode = $this->generateUniqueMemCode();
 
         $phone = trim((string) ($data['phone'] ?? ''));
 
@@ -89,7 +79,8 @@ class AuthController extends Controller
             'last_login_at' => now(),
         ]);
 
-        $token = $member->createToken('newsup-member-token')->plainTextToken;
+        $expiresAt = now()->addMinutes(AttachCookieBearerToken::TOKEN_TTL_MINUTES);
+        $token = $member->createToken('newsup-member-token', ['*'], $expiresAt)->plainTextToken;
 
         AdminLog::record(
             $member,
@@ -108,11 +99,18 @@ class AuthController extends Controller
             "Đăng ký tài khoản độc giả {$member->full_name}"
         );
 
-        return response()->json([
-            'message' => 'Đăng ký tài khoản thành công.',
-            'user' => $member->toAuthPayload(),
-            'token' => $token,
-        ], 201);
+        return response()
+            ->json([
+                'message' => 'Đăng ký tài khoản thành công.',
+                'user' => $member->toAuthPayload(),
+                'token' => $token,
+                'expires_at' => $expiresAt->toIso8601String(),
+            ], 201)
+            ->withCookie(AttachCookieBearerToken::makeAuthCookie(
+                $request,
+                AttachCookieBearerToken::USER_COOKIE,
+                $token
+            ));
     }
 
     public function login(Request $request): JsonResponse
@@ -147,13 +145,14 @@ class AuthController extends Controller
                 return $blocked;
             }
             $member->forceFill(['last_login_at' => now()])->save();
-            $token = $member->createToken('newsup-member-token')->plainTextToken;
 
-            return response()->json([
-                'message' => 'Đăng nhập thành công.',
-                'user' => $member->toAuthPayload(),
-                'token' => $token,
-            ]);
+            return $this->issueAuthResponse(
+                $request,
+                $member,
+                'newsup-member-token',
+                AttachCookieBearerToken::cookieNameForRequest($request),
+                'Đăng nhập thành công.'
+            );
         }
 
         $admin = Admin::query()
@@ -167,13 +166,14 @@ class AuthController extends Controller
                 return $blocked;
             }
             $admin->forceFill(['last_login_at' => now()])->save();
-            $token = $admin->createToken('newsup-admin-token')->plainTextToken;
 
-            return response()->json([
-                'message' => 'Đăng nhập thành công.',
-                'user' => $admin->toAuthPayload(),
-                'token' => $token,
-            ]);
+            return $this->issueAuthResponse(
+                $request,
+                $admin,
+                'newsup-admin-token',
+                AttachCookieBearerToken::cookieNameForRequest($request),
+                'Đăng nhập thành công.'
+            );
         }
 
         return response()->json([
@@ -218,13 +218,14 @@ class AuthController extends Controller
         }
 
         $admin->forceFill(['last_login_at' => now()])->save();
-        $token = $admin->createToken('newsup-admin-token')->plainTextToken;
 
-        return response()->json([
-            'message' => 'Đăng nhập hệ thống quản trị thành công.',
-            'user' => $admin->toAuthPayload(),
-            'token' => $token,
-        ]);
+        return $this->issueAuthResponse(
+            $request,
+            $admin,
+            'newsup-admin-token',
+            AttachCookieBearerToken::ADMIN_COOKIE,
+            'Đăng nhập hệ thống quản trị thành công.'
+        );
     }
 
     public function recover(Request $request): JsonResponse
@@ -292,7 +293,7 @@ class AuthController extends Controller
         ]);
 
         return response()->json([
-            'message' => 'Đã tạo mã xác thực 6 số gửi tới email của bạn. Nhập mã xác thực và mật khẩu mới bên dưới (môi trường local XAMPP xem mã tại backend/storage/logs/laravel.log).',
+            'message' => 'Mã xác thực 6 số đã được gửi tới email của bạn. Nhập mã xác thực và mật khẩu mới bên dưới.',
         ]);
     }
 
@@ -398,9 +399,33 @@ class AuthController extends Controller
     {
         $request->user()?->currentAccessToken()?->delete();
 
-        return response()->json([
-            'message' => 'Đăng xuất thành công.',
-        ]);
+        $cookieName = AttachCookieBearerToken::cookieNameForRequest($request);
+
+        return response()
+            ->json([
+                'message' => 'Đăng xuất thành công.',
+            ])
+            ->withCookie(AttachCookieBearerToken::expireCookie($request, $cookieName));
+    }
+
+    private function issueAuthResponse(
+        Request $request,
+        Member|Admin $actor,
+        string $tokenName,
+        string $cookieName,
+        string $message
+    ): JsonResponse {
+        $expiresAt = now()->addMinutes(AttachCookieBearerToken::TOKEN_TTL_MINUTES);
+        $token = $actor->createToken($tokenName, ['*'], $expiresAt)->plainTextToken;
+
+        return response()
+            ->json([
+                'message' => $message,
+                'user' => $actor->toAuthPayload(),
+                'token' => $token,
+                'expires_at' => $expiresAt->toIso8601String(),
+            ])
+            ->withCookie(AttachCookieBearerToken::makeAuthCookie($request, $cookieName, $token));
     }
 
     public function me(Request $request): JsonResponse
@@ -412,6 +437,7 @@ class AuthController extends Controller
 
         return response()->json([
             'user' => $actor->toAuthPayload(),
+            'expires_at' => $request->user()?->currentAccessToken()?->expires_at?->toIso8601String(),
         ]);
     }
 
@@ -556,6 +582,159 @@ class AuthController extends Controller
         return response()->json([
             'comments' => $comments,
         ]);
+    }
+
+    public function socialRedirect(string $provider): SymfonyResponse
+    {
+        if (! $this->isSocialConfigured($provider)) {
+            return redirect()->away($this->frontendUrl('/account/login?social_error=not_configured'));
+        }
+
+        $driver = Socialite::driver($provider)->stateless();
+        if ($provider === 'facebook') {
+            $driver = $driver->scopes(['email']);
+        }
+
+        return $driver->redirect();
+    }
+
+    public function socialCallback(Request $request, string $provider): RedirectResponse
+    {
+        if ($request->filled('error')) {
+            return redirect()->away($this->frontendUrl('/account/login?social_error=cancelled'));
+        }
+
+        if (! $this->isSocialConfigured($provider)) {
+            return redirect()->away($this->frontendUrl('/account/login?social_error=not_configured'));
+        }
+
+        try {
+            $socialUser = Socialite::driver($provider)->stateless()->user();
+        } catch (\Throwable) {
+            return redirect()->away($this->frontendUrl('/account/login?social_error=failed'));
+        }
+
+        $providerId = trim((string) $socialUser->getId());
+        if ($providerId === '') {
+            return redirect()->away($this->frontendUrl('/account/login?social_error=failed'));
+        }
+
+        $rawEmail = mb_strtolower(trim((string) $socialUser->getEmail()));
+        $fullName = trim((string) ($socialUser->getName() ?: $socialUser->getNickname() ?: 'Độc giả NewsUp'));
+        if ($fullName === '') {
+            $fullName = 'Độc giả NewsUp';
+        }
+        $fullName = Str::limit($fullName, 120, '');
+        $avatar = trim((string) $socialUser->getAvatar()) ?: null;
+
+        if ($rawEmail !== '' && Admin::query()->where('email', $rawEmail)->exists()) {
+            return redirect()->away($this->frontendUrl('/account/login?social_error=email_reserved'));
+        }
+
+        $member = Member::query()
+            ->where('oauth_provider', $provider)
+            ->where('oauth_provider_id', $providerId)
+            ->first();
+
+        if (! $member && $rawEmail !== '') {
+            $member = Member::query()->where('email', $rawEmail)->first();
+        }
+
+        if ($member) {
+            if ($member->status !== 'active') {
+                return redirect()->away($this->frontendUrl('/account/login?social_error=locked'));
+            }
+
+            $member->forceFill([
+                'oauth_provider' => $member->oauth_provider ?: $provider,
+                'oauth_provider_id' => $member->oauth_provider_id ?: $providerId,
+                'full_name' => $member->full_name ?: $fullName,
+                'avatar' => $avatar ?: $member->avatar,
+                'last_login_at' => now(),
+            ])->save();
+        } else {
+            $email = $rawEmail !== '' ? $rawEmail : "{$provider}_{$providerId}@social.newsup.local";
+            $seed = $rawEmail !== '' ? Str::before($rawEmail, '@') : $fullName;
+            $member = Member::query()->create([
+                'username' => $this->generateUniqueUsername($seed),
+                'mem_code' => $this->generateUniqueMemCode(),
+                'email' => $email,
+                'password_hash' => Hash::make(Str::random(40)),
+                'oauth_provider' => $provider,
+                'oauth_provider_id' => $providerId,
+                'full_name' => $fullName,
+                'avatar' => $avatar,
+                'status' => 'active',
+                'last_login_at' => now(),
+            ]);
+
+            AdminLog::record(
+                $member,
+                'members',
+                'create',
+                Member::class,
+                $member->id,
+                null,
+                [
+                    'username' => $member->username,
+                    'full_name' => $member->full_name,
+                    'email' => $member->email,
+                    'mem_code' => $member->mem_code,
+                    'oauth_provider' => $provider,
+                ],
+                $request,
+                "Đăng ký độc giả qua {$provider}: {$member->full_name}"
+            );
+        }
+
+        $expiresAt = now()->addMinutes(AttachCookieBearerToken::TOKEN_TTL_MINUTES);
+        $token = $member->createToken("newsup-{$provider}-token", ['*'], $expiresAt)->plainTextToken;
+
+        return redirect()
+            ->away($this->frontendUrl('/account'))
+            ->withCookie(AttachCookieBearerToken::makeAuthCookie(
+                $request,
+                AttachCookieBearerToken::USER_COOKIE,
+                $token
+            ));
+    }
+
+    private function isSocialConfigured(string $provider): bool
+    {
+        return filled(config("services.{$provider}.client_id"))
+            && filled(config("services.{$provider}.client_secret"));
+    }
+
+    private function frontendUrl(string $path = '/'): string
+    {
+        return rtrim((string) config('services.frontend_url', 'http://localhost:3000'), '/').'/'.ltrim($path, '/');
+    }
+
+    private function generateUniqueUsername(string $seed): string
+    {
+        $baseUsername = Str::slug($seed, '_');
+        if ($baseUsername === '') {
+            $baseUsername = 'reader';
+        }
+        $baseUsername = Str::limit($baseUsername, 40, '');
+        $username = $baseUsername;
+        $suffix = 1;
+        while (Member::query()->where('username', $username)->exists()) {
+            $username = Str::limit($baseUsername, 36, '').'_'.$suffix;
+            $suffix++;
+        }
+
+        return $username;
+    }
+
+    private function generateUniqueMemCode(): string
+    {
+        $memCode = 'MEM'.strtoupper(Str::random(6));
+        while (Member::query()->where('mem_code', $memCode)->exists()) {
+            $memCode = 'MEM'.strtoupper(Str::random(6));
+        }
+
+        return $memCode;
     }
 
     private function rejectBlockedStatus(string $status): ?JsonResponse

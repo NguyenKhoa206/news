@@ -1,5 +1,5 @@
-import React, { createContext, useContext, useEffect, useState } from "react";
-import { adminApi, getStoredToken, setStoredToken } from "./api";
+import React, { createContext, useCallback, useContext, useEffect, useRef, useState } from "react";
+import { adminApi, clearLegacyStoredToken, setSessionActive } from "./api";
 import type { RoleCode, User } from "./types";
 
 interface AuthContextValue {
@@ -26,42 +26,50 @@ function isAdminAccount(user: User | null | undefined): boolean {
 
 export function AuthProvider({ children }: { children: React.ReactNode }) {
   const [user, setUser] = useState<User | null>(null);
+  const [expiresAt, setExpiresAt] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
+  const lastCheckAtRef = useRef(0);
 
-  const refreshUser = async () => {
-    const token = getStoredToken();
-    if (!token) {
-      setUser(null);
-      return;
-    }
-    const res = await adminApi<{ user: User }>("/auth/me", { token });
+  const refreshUser = useCallback(async () => {
+    lastCheckAtRef.current = Date.now();
+    const res = await adminApi<{ user: User; expires_at?: string | null }>("/admin/auth/me");
     if (!isAdminAccount(res.user)) {
-      setStoredToken(null);
+      setSessionActive(false);
+      setExpiresAt(null);
       setUser(null);
     } else {
+      setSessionActive(true);
+      setExpiresAt(res.expires_at ?? null);
       setUser(res.user);
     }
-  };
+  }, []);
 
   useEffect(() => {
     let active = true;
+    clearLegacyStoredToken();
     Promise.resolve().then(async () => {
-      const token = getStoredToken();
-      if (!token) {
-        if (active) setLoading(false);
-        return;
-      }
       try {
-        const res = await adminApi<{ user: User }>("/auth/me", { token });
+        lastCheckAtRef.current = Date.now();
+        const res = await adminApi<{ user: User; expires_at?: string | null }>("/admin/auth/me");
         if (!isAdminAccount(res.user)) {
-          setStoredToken(null);
-          if (active) setUser(null);
-        } else if (active) {
-          setUser(res.user);
+          setSessionActive(false);
+          if (active) {
+            setExpiresAt(null);
+            setUser(null);
+          }
+        } else {
+          setSessionActive(true);
+          if (active) {
+            setExpiresAt(res.expires_at ?? null);
+            setUser(res.user);
+          }
         }
       } catch {
-        setStoredToken(null);
-        if (active) setUser(null);
+        setSessionActive(false);
+        if (active) {
+          setExpiresAt(null);
+          setUser(null);
+        }
       } finally {
         if (active) setLoading(false);
       }
@@ -73,31 +81,83 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
 
   useEffect(() => {
     const onUnauthorized = () => {
+      setSessionActive(false);
+      setExpiresAt(null);
       setUser(null);
     };
     window.addEventListener("newsup_cms_unauthorized", onUnauthorized);
     return () => window.removeEventListener("newsup_cms_unauthorized", onUnauthorized);
   }, []);
 
+  useEffect(() => {
+    if (!user) return;
+
+    const verifySession = () => {
+      if (Date.now() - lastCheckAtRef.current < 5000) return;
+      void refreshUser().catch(() => {
+        setSessionActive(false);
+        setExpiresAt(null);
+        setUser(null);
+      });
+    };
+
+    const onVisibility = () => {
+      if (document.visibilityState === "visible") {
+        verifySession();
+      }
+    };
+
+    window.addEventListener("focus", verifySession);
+    document.addEventListener("visibilitychange", onVisibility);
+
+    let expiryTimer: number | undefined;
+    if (expiresAt) {
+      const expiresMs = Date.parse(expiresAt);
+      if (!Number.isNaN(expiresMs)) {
+        const delay = Math.max(0, expiresMs - Date.now()) + 1000;
+        if (delay <= 2_147_483_647) {
+          expiryTimer = window.setTimeout(() => {
+            void refreshUser().catch(() => {
+              setSessionActive(false);
+              setExpiresAt(null);
+              setUser(null);
+            });
+          }, delay);
+        }
+      }
+    }
+
+    return () => {
+      window.removeEventListener("focus", verifySession);
+      document.removeEventListener("visibilitychange", onVisibility);
+      if (expiryTimer !== undefined) {
+        window.clearTimeout(expiryTimer);
+      }
+    };
+  }, [user, expiresAt, refreshUser]);
+
   const login = async (email: string, password: string) => {
-    const res = await adminApi<{ user: User; token: string }>("/admin/auth/login", {
+    const res = await adminApi<{ user: User; expires_at?: string | null }>("/admin/auth/login", {
       method: "POST",
-      token: null,
       body: JSON.stringify({ email: email.trim(), password }),
     });
 
     if (!isAdminAccount(res.user)) {
-      await adminApi("/auth/logout", { method: "POST", token: res.token }).catch(() => undefined);
+      await adminApi("/admin/auth/logout", { method: "POST" }).catch(() => undefined);
+      setSessionActive(false);
+      setExpiresAt(null);
       throw new Error("Tài khoản này không có quyền truy cập CMS quản trị.");
     }
 
-    setStoredToken(res.token);
+    setSessionActive(true);
+    setExpiresAt(res.expires_at ?? null);
     setUser(res.user);
   };
 
   const logout = async () => {
-    await adminApi("/auth/logout", { method: "POST" }).catch(() => undefined);
-    setStoredToken(null);
+    await adminApi("/admin/auth/logout", { method: "POST" }).catch(() => undefined);
+    setSessionActive(false);
+    setExpiresAt(null);
     setUser(null);
   };
 

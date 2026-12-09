@@ -43,11 +43,23 @@ export async function clientApi<T>(
 
   const res = await fetch(`/api/v1${path}`, {
     ...rest,
+    credentials: "include",
     headers: reqHeaders,
   });
 
   const data = await res.json().catch(() => ({}));
   if (!res.ok) {
+    if (
+      res.status === 401 &&
+      typeof window !== "undefined" &&
+      !path.startsWith("/auth/login") &&
+      !path.startsWith("/auth/register") &&
+      !path.startsWith("/auth/recover") &&
+      !path.startsWith("/auth/reset-password") &&
+      path !== "/auth/me"
+    ) {
+      window.dispatchEvent(new Event("newsup_user_unauthorized"));
+    }
     throw new Error(data?.message || "Yêu cầu thất bại.");
   }
   return data as T;

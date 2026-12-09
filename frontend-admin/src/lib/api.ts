@@ -1,4 +1,5 @@
-const TOKEN_KEY = "newsup_cms_token";
+const LEGACY_TOKEN_KEY = "newsup_cms_token";
+let sessionActive = false;
 
 const getCache = new Map<string, { data: unknown; ts: number }>();
 const inflightGet = new Map<string, Promise<unknown>>();
@@ -18,17 +19,18 @@ export function peekAdminCache<T>(path: string): T | undefined {
   return entry ? (entry.data as T) : undefined;
 }
 
-export function getStoredToken(): string | null {
-  return window.localStorage.getItem(TOKEN_KEY);
+export function clearLegacyStoredToken(): void {
+  try {
+    window.localStorage.removeItem(LEGACY_TOKEN_KEY);
+  } catch {
+    // Bỏ qua nếu trình duyệt chặn localStorage
+  }
 }
 
-export function setStoredToken(token: string | null): void {
+export function setSessionActive(active: boolean): void {
   clearAdminApiCache();
-  if (token) {
-    window.localStorage.setItem(TOKEN_KEY, token);
-  } else {
-    window.localStorage.removeItem(TOKEN_KEY);
-  }
+  sessionActive = active;
+  clearLegacyStoredToken();
 }
 
 export function formatDateTime(iso?: string | null): string {
@@ -70,25 +72,26 @@ export async function adminApi<T>(
   }
 
   const runFetch = async (): Promise<T> => {
-    const authToken = token !== undefined ? token : getStoredToken();
     const reqHeaders = new Headers(headers);
     reqHeaders.set("Accept", "application/json");
+    reqHeaders.set("X-Newsup-Client", "admin");
     if (!(rest.body instanceof FormData) && !reqHeaders.has("Content-Type")) {
       reqHeaders.set("Content-Type", "application/json");
     }
-    if (authToken) {
-      reqHeaders.set("Authorization", `Bearer ${authToken}`);
+    if (token) {
+      reqHeaders.set("Authorization", `Bearer ${token}`);
     }
 
     const res = await fetch(`/api/v1${path}`, {
       ...rest,
+      credentials: "include",
       headers: reqHeaders,
     });
 
     const data = await res.json().catch(() => ({}));
     if (!res.ok) {
-      if (res.status === 401 && authToken) {
-        setStoredToken(null);
+      if (res.status === 401 && path !== "/admin/auth/login") {
+        setSessionActive(false);
         window.dispatchEvent(new Event("newsup_cms_unauthorized"));
       }
       throw new Error(data?.message || "Yêu cầu API thất bại.");
@@ -129,7 +132,7 @@ const ROUTE_PREFETCH_ENDPOINTS: Record<string, string[]> = {
 };
 
 export function prefetchAdminRoute(routePath: string): void {
-  if (!getStoredToken()) return;
+  if (!sessionActive) return;
   const endpoints = ROUTE_PREFETCH_ENDPOINTS[routePath];
   if (!endpoints) return;
   const now = Date.now();
@@ -156,11 +159,15 @@ export async function uploadMediaFile(
 }
 
 export async function downloadAuthenticatedCsv(path: string, filename: string): Promise<void> {
-  const authToken = getStoredToken();
   const res = await fetch(`/api/v1${path}`, {
-    headers: authToken ? { Authorization: `Bearer ${authToken}` } : {},
+    credentials: "include",
+    headers: { "X-Newsup-Client": "admin" },
   });
   if (!res.ok) {
+    if (res.status === 401) {
+      setSessionActive(false);
+      window.dispatchEvent(new Event("newsup_cms_unauthorized"));
+    }
     throw new Error("Không thể tải tệp CSV.");
   }
   const blob = await res.blob();

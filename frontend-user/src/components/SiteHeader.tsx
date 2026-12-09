@@ -125,14 +125,12 @@ export function SiteHeader({ menuCategories }: SiteHeaderProps) {
             </svg>
           </button>
 
-          {/* Logo (exact 118x21 matching old NewsUp logo) */}
-          <Link href="/" className="inline-flex items-center mx-auto xl:mx-0" aria-label="NewsUp Trang chủ">
+          {/* Logo (auto-fits header cleanly without distortion for any aspect ratio) */}
+          <Link href="/" className="inline-flex items-center shrink-0 mx-auto xl:mx-0" aria-label="NewsUp Trang chủ">
             <img
               src={logoSrc}
               alt="logo NewsUp"
-              width={118}
-              height={21}
-              className="block w-[118px] h-[21px] object-contain"
+              className="block w-auto h-auto max-w-[150px] sm:max-w-[180px] max-h-[44px] sm:max-h-[54px] object-contain"
             />
           </Link>
 

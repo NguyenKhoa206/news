@@ -140,6 +140,29 @@ a {
   outline-offset: -2px;
 }
 
+.cms-sidebar-logout-btn {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  height: 36px;
+  padding: 0 12px;
+  background: rgba(255, 255, 255, 0.06);
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  color: #e5ecef;
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease;
+}
+
+.cms-sidebar-logout-btn:hover {
+  background: rgba(217, 67, 67, 0.22);
+  border-color: #d94343;
+  color: #ffffff;
+}
+
 .cms-main {
   flex: 1;
   min-width: 0;

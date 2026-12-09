@@ -32,6 +32,25 @@ interface ChatPayload {
 }
 
 const VISITOR_TOKEN_KEY = "newsup_support_visitor_token";
+const VISITOR_COOKIE_TTL_SECONDS = 86400;
+
+function readCookie(name: string): string {
+  if (typeof document === "undefined") return "";
+  const prefix = `${name}=`;
+  const parts = document.cookie.split("; ");
+  for (const part of parts) {
+    if (part.startsWith(prefix)) {
+      return decodeURIComponent(part.slice(prefix.length));
+    }
+  }
+  return "";
+}
+
+function writeCookie(name: string, value: string, maxAgeSeconds: number): void {
+  if (typeof document === "undefined") return;
+  const secureFlag = window.location.protocol === "https:" ? "; Secure" : "";
+  document.cookie = `${name}=${encodeURIComponent(value)}; Max-Age=${maxAgeSeconds}; Path=/; SameSite=Lax${secureFlag}`;
+}
 
 function formatChatTime(iso?: string | null): string {
   if (!iso) return "";
@@ -41,9 +60,8 @@ function formatChatTime(iso?: string | null): string {
 }
 
 export function SupportChatWidget() {
-  const { user, token } = useAuth();
-  const isMember = Boolean(user && token && user.account_type !== "admin");
-  const authToken = isMember ? token : null;
+  const { user } = useAuth();
+  const isMember = Boolean(user && user.account_type !== "admin");
 
   const [open, setOpen] = useState(false);
   const [conversation, setConversation] = useState<ChatConversation | null>(null);
@@ -106,13 +124,25 @@ export function SupportChatWidget() {
 
   const getVisitorToken = () => {
     if (typeof window === "undefined") return "";
-    return window.localStorage.getItem(VISITOR_TOKEN_KEY) || "";
+    const fromCookie = readCookie(VISITOR_TOKEN_KEY);
+    if (fromCookie) return fromCookie;
+    try {
+      const legacy = window.localStorage.getItem(VISITOR_TOKEN_KEY) || "";
+      if (legacy) {
+        writeCookie(VISITOR_TOKEN_KEY, legacy, VISITOR_COOKIE_TTL_SECONDS);
+        window.localStorage.removeItem(VISITOR_TOKEN_KEY);
+        return legacy;
+      }
+    } catch {
+      // Bỏ qua nếu localStorage bị chặn
+    }
+    return "";
   };
 
   const loadChat = useCallback(
     async (markRead: boolean) => {
       const vt = getVisitorToken();
-      if (!authToken && !vt) {
+      if (!isMember && !vt) {
         setConversation(null);
         setMessages([]);
         setUnreadCount(0);
@@ -124,7 +154,6 @@ export function SupportChatWidget() {
         if (vt) qs.set("visitor_token", vt);
         if (markRead) qs.set("mark_read", "1");
         const res = await clientApi<ChatPayload>(`/support-chat?${qs.toString()}`, {
-          token: authToken,
           cache: "no-store",
         });
         setConversation(res.conversation);
@@ -134,7 +163,7 @@ export function SupportChatWidget() {
         // Keep current messages on transient fetch failures
       }
     },
-    [authToken]
+    [isMember]
   );
 
   useEffect(() => {
@@ -153,12 +182,12 @@ export function SupportChatWidget() {
     const intervalMs = open ? 4000 : 15000;
     const timer = window.setInterval(() => {
       if (document.visibilityState === "hidden") return;
-      if (!open && !authToken && !getVisitorToken()) return;
+      if (!open && !isMember && !getVisitorToken()) return;
       void loadChat(open);
     }, intervalMs);
 
     return () => window.clearInterval(timer);
-  }, [open, authToken, loadChat]);
+  }, [open, isMember, loadChat]);
 
   useEffect(() => {
     if (!open) return;
@@ -216,11 +245,10 @@ export function SupportChatWidget() {
 
       const res = await clientApi<ChatPayload & { conversation: ChatConversation }>("/support-chat/messages", {
         method: "POST",
-        token: authToken,
         body: requestBody,
       });
       if (res.conversation?.visitor_token && typeof window !== "undefined") {
-        window.localStorage.setItem(VISITOR_TOKEN_KEY, res.conversation.visitor_token);
+        writeCookie(VISITOR_TOKEN_KEY, res.conversation.visitor_token, VISITOR_COOKIE_TTL_SECONDS);
       }
       setConversation(res.conversation);
       setMessages(res.messages ?? []);

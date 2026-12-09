@@ -17,6 +17,20 @@ function useCmsUrl(): string {
   );
 }
 
+function getSocialLoginLabel(provider?: string | null): string | null {
+  if (provider === "facebook") return "Đăng nhập bằng Facebook";
+  if (provider === "google") return "Đăng nhập bằng Google";
+  return null;
+}
+
+function getVisibleEmail(user: User): string | null {
+  const email = (user.email || "").trim();
+  if (!email || email.endsWith("@social.newsup.local")) {
+    return null;
+  }
+  return email;
+}
+
 function LoggedInQuickNotice({
   heading,
   user,
@@ -27,6 +41,9 @@ function LoggedInQuickNotice({
   logout: () => Promise<void>;
 }) {
   const cmsUrl = useCmsUrl();
+  const visibleEmail = getVisibleEmail(user);
+  const socialLabel = getSocialLoginLabel(user.oauth_provider);
+  const metaSuffix = visibleEmail ? ` (${visibleEmail})` : socialLabel ? ` (${socialLabel})` : "";
   const isStaff =
     user.account_type === "admin" ||
     Boolean(user.role && ["admin", "editor", "author"].includes(user.role.code));
@@ -37,7 +54,7 @@ function LoggedInQuickNotice({
         {heading}
       </h1>
       <p className="text-[14px] text-[#0c0c0c] mb-[20px]">
-        Bạn đang đăng nhập với tài khoản <strong>{user.full_name}</strong> ({user.email}).
+        Bạn đang đăng nhập với tài khoản <strong>{user.full_name}</strong>{metaSuffix}.
       </p>
       <div className="flex flex-wrap gap-3">
         <Link href="/account" className="btn-newsup-primary">
@@ -71,9 +88,75 @@ function LoggedInQuickNotice({
   );
 }
 
+const SOCIAL_ERROR_MESSAGES: Record<string, string> = {
+  cancelled: "Bạn đã hủy đăng nhập bằng mạng xã hội.",
+  locked: "Tài khoản của bạn đã bị khóa bởi quản trị viên.",
+  email_reserved: "Email này thuộc hệ thống quản trị, vui lòng đăng nhập bằng tài khoản độc giả khác.",
+  not_configured: "Tính năng đăng nhập mạng xã hội chưa được cấu hình đầy đủ.",
+  failed: "Đăng nhập bằng mạng xã hội thất bại. Vui lòng thử lại.",
+};
+
+function useSocialErrorMessage(): string {
+  return useSyncExternalStore(
+    subscribeNoop,
+    () => {
+      const code = new URLSearchParams(window.location.search).get("social_error");
+      return code ? SOCIAL_ERROR_MESSAGES[code] ?? SOCIAL_ERROR_MESSAGES.failed : "";
+    },
+    () => ""
+  );
+}
+
+function SocialAuthButtons({ labelPrefix = "Đăng nhập bằng" }: { labelPrefix?: string }) {
+  return (
+    <div className="mt-[22px] pt-[20px] border-t border-[#eaebf3]">
+      <div className="text-[13px] text-[#666] mb-[12px]">Hoặc tiếp tục nhanh bằng tài khoản mạng xã hội</div>
+      <div className="grid grid-cols-1 sm:grid-cols-2 gap-[10px]">
+        <button
+          type="button"
+          onClick={() => window.location.assign("/api/v1/auth/social/google/redirect")}
+          className="inline-flex items-center justify-center gap-[8px] h-[40px] px-[14px] border border-[#d9dce6] bg-white text-[#212b25] text-[13.5px] font-medium hover:border-[#32c997] hover:text-[#32c997] transition-colors cursor-pointer"
+        >
+          <svg viewBox="0 0 24 24" className="w-[18px] h-[18px] shrink-0" aria-hidden="true">
+            <path
+              fill="#EA4335"
+              d="M12 10.2v3.9h5.4c-.2 1.2-.9 2.3-2 3l3.2 2.5c1.9-1.7 3-4.3 3-7.4 0-.7-.1-1.4-.2-2H12z"
+            />
+            <path
+              fill="#34A853"
+              d="M12 22c2.7 0 5-.9 6.6-2.4l-3.2-2.5c-.9.6-2 .9-3.4.9-2.6 0-4.8-1.8-5.6-4.2H3.1v2.6C4.8 19.8 8.1 22 12 22z"
+            />
+            <path
+              fill="#4A90E2"
+              d="M6.4 13.8c-.2-.6-.3-1.2-.3-1.8s.1-1.2.3-1.8V7.6H3.1C2.4 9 2 10.4 2 12s.4 3 1.1 4.4l3.3-2.6z"
+            />
+            <path
+              fill="#FBBC05"
+              d="M12 6c1.5 0 2.8.5 3.8 1.5l2.8-2.8C17 3.1 14.7 2 12 2 8.1 2 4.8 4.2 3.1 7.6l3.3 2.6C7.2 7.8 9.4 6 12 6z"
+            />
+          </svg>
+          <span>{labelPrefix} Google</span>
+        </button>
+
+        <button
+          type="button"
+          onClick={() => window.location.assign("/api/v1/auth/social/facebook/redirect")}
+          className="inline-flex items-center justify-center gap-[8px] h-[40px] px-[14px] bg-[#1877F2] text-white text-[13.5px] font-medium hover:bg-[#166fe5] transition-colors cursor-pointer"
+        >
+          <svg viewBox="0 0 24 24" className="w-[18px] h-[18px] shrink-0 fill-current" aria-hidden="true">
+            <path d="M22 12.06C22 6.5 17.52 2 12 2S2 6.5 2 12.06C2 17.08 5.66 21.24 10.44 22v-7.03H7.9v-2.91h2.54V9.85c0-2.52 1.49-3.91 3.78-3.91 1.09 0 2.24.2 2.24.2v2.47h-1.26c-1.24 0-1.63.78-1.63 1.57v1.88h2.78l-.44 2.91h-2.34V22C18.34 21.24 22 17.08 22 12.06z" />
+          </svg>
+          <span>{labelPrefix} Facebook</span>
+        </button>
+      </div>
+    </div>
+  );
+}
+
 interface AuthResponse {
   user: User;
-  token: string;
+  token?: string;
+  expires_at?: string | null;
   message?: string;
 }
 
@@ -84,6 +167,8 @@ export function AccountLoginForm() {
   const [password, setPassword] = useState("");
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState("");
+  const socialError = useSocialErrorMessage();
+  const displayError = error || socialError;
 
   const [recoverEmail, setRecoverEmail] = useState("");
   const [recoverStep, setRecoverStep] = useState<1 | 2>(1);
@@ -102,7 +187,7 @@ export function AccountLoginForm() {
         method: "POST",
         body: JSON.stringify({ email: email.trim(), password }),
       });
-      setSession(res.user, res.token);
+      setSession(res.user, res.expires_at ?? null);
       router.push("/account");
     } catch (err) {
       setError(err instanceof Error ? err.message : "Đăng nhập thất bại.");
@@ -185,7 +270,7 @@ export function AccountLoginForm() {
           </span>
 
           <form onSubmit={handleSubmit} className="mt-[35px]">
-            {error && <div className="text-[14px] text-[#dc2626] mb-[12px]">{error}</div>}
+            {displayError && <div className="text-[14px] text-[#dc2626] mb-[12px]">{displayError}</div>}
 
             <fieldset className="border-0 p-0 m-0 mb-[15px]">
               <label htmlFor="customer_email" className="block text-[14px] font-normal text-[#0c0c0c] mb-[6px]">
@@ -229,6 +314,8 @@ export function AccountLoginForm() {
               </Link>
             </div>
           </form>
+
+          <SocialAuthButtons labelPrefix="Đăng nhập bằng" />
         </div>
 
         {/* Cột phải: Quên mật khẩu (khớp layout Sapo NewsUp + hỗ trợ xác nhận OTP đặt lại mật khẩu) */}
@@ -364,6 +451,8 @@ export function AccountRegisterForm() {
   const [phone, setPhone] = useState("");
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState("");
+  const socialError = useSocialErrorMessage();
+  const displayError = error || socialError;
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -381,7 +470,7 @@ export function AccountRegisterForm() {
           phone: phone.trim(),
         }),
       });
-      setSession(res.user, res.token);
+      setSession(res.user, res.expires_at ?? null);
       router.push("/account");
     } catch (err) {
       setError(err instanceof Error ? err.message : "Đăng ký thất bại.");
@@ -405,7 +494,7 @@ export function AccountRegisterForm() {
       </span>
 
       <form onSubmit={handleSubmit} className="mt-[35px]">
-        {error && <div className="text-[14px] text-[#dc2626] mb-[12px]">{error}</div>}
+        {displayError && <div className="text-[14px] text-[#dc2626] mb-[12px]">{displayError}</div>}
 
         <div className="grid grid-cols-1 md:grid-cols-2 gap-x-[30px]">
           <fieldset className="border-0 p-0 m-0 mb-[15px]">
@@ -498,6 +587,10 @@ export function AccountRegisterForm() {
           </Link>
         </div>
       </form>
+
+      <div className="max-w-[540px]">
+        <SocialAuthButtons labelPrefix="Đăng ký nhanh bằng" />
+      </div>
     </div>
   );
 }
@@ -511,19 +604,17 @@ const COMMENT_STATUS_LABEL: Record<UserCommentItem["status"], { text: string; cl
 
 function ProfileEditorForm({
   user,
-  token,
   refreshUser,
   logout,
 }: {
   user: User;
-  token: string;
   refreshUser: () => Promise<void>;
   logout: () => Promise<void>;
 }) {
   const cmsUrl = useCmsUrl();
   const [activeTab, setActiveTab] = useState<"info" | "comments" | "password">("info");
   const [fullName, setFullName] = useState(user.full_name);
-  const [bio, setBio] = useState(user.bio ?? "");
+  const [phone, setPhone] = useState(user.phone ?? "");
   const [editingInfo, setEditingInfo] = useState(false);
   const [currentPassword, setCurrentPassword] = useState("");
   const [newPassword, setNewPassword] = useState("");
@@ -542,7 +633,7 @@ function ProfileEditorForm({
     let active = true;
     Promise.resolve().then(async () => {
       try {
-        const res = await clientApi<{ comments: UserCommentItem[] }>("/auth/comments", { token });
+        const res = await clientApi<{ comments: UserCommentItem[] }>("/auth/comments");
         if (active) setMyComments(res.comments);
       } catch {
         // Bỏ qua nếu phiên vừa hết hạn
@@ -553,7 +644,7 @@ function ProfileEditorForm({
     return () => {
       active = false;
     };
-  }, [token]);
+  }, [user.id]);
 
   const handleSaveProfile = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -562,10 +653,9 @@ function ProfileEditorForm({
     try {
       await clientApi("/auth/me", {
         method: "PATCH",
-        token,
         body: JSON.stringify({
           full_name: fullName.trim(),
-          bio: bio.trim(),
+          phone: phone.trim(),
         }),
       });
       await refreshUser();
@@ -599,7 +689,6 @@ function ProfileEditorForm({
     try {
       await clientApi("/auth/me", {
         method: "PATCH",
-        token,
         body: JSON.stringify({
           current_password: currentPassword,
           new_password: newPassword,
@@ -693,20 +782,42 @@ function ProfileEditorForm({
                 THÔNG TIN TÀI KHOẢN
               </h1>
 
-              <div className="mb-[30px] text-[14px] text-[#0c0c0c] space-y-[12px]">
-                <p className="m-0">
-                  <strong>Họ tên:</strong> {user.full_name}
-                </p>
-                <p className="m-0">
-                  <strong>Email:</strong> {user.email}
-                </p>
-                <p className="m-0">
-                  <strong>Tên đăng nhập:</strong> @{user.username}
-                </p>
-                <p className="m-0">
-                  <strong>Giới thiệu / SĐT:</strong> {user.bio?.trim() ? user.bio : "Chưa cập nhật"}
-                </p>
-              </div>
+              {(() => {
+                const visibleEmail = getVisibleEmail(user);
+                const socialLabel = getSocialLoginLabel(user.oauth_provider);
+                const badgeClass =
+                  user.oauth_provider === "facebook"
+                    ? "bg-[#e7f0ff] text-[#1877F2] border-[#c8ddff]"
+                    : "bg-[#f3f4f6] text-[#212b25] border-[#d9dce6]";
+
+                return (
+                  <div className="mb-[30px] text-[14px] text-[#0c0c0c] space-y-[12px]">
+                    <p className="m-0">
+                      <strong>Họ tên:</strong> {user.full_name}
+                    </p>
+                    {visibleEmail && (
+                      <p className="m-0">
+                        <strong>Email:</strong> {visibleEmail}
+                      </p>
+                    )}
+                    <p className="m-0 flex flex-wrap items-center gap-[8px]">
+                      <strong>Tên đăng nhập:</strong>
+                      {socialLabel ? (
+                        <span className={`inline-flex items-center px-[10px] py-[2px] text-[12.5px] font-medium border rounded-[4px] ${badgeClass}`}>
+                          {socialLabel}
+                        </span>
+                      ) : (
+                        <span>@{user.username}</span>
+                      )}
+                    </p>
+                    {user.phone?.trim() && (
+                      <p className="m-0">
+                        <strong>SĐT:</strong> {user.phone.trim()}
+                      </p>
+                    )}
+                  </div>
+                );
+              })()}
 
               {feedback && (
                 <p className={`text-[13.5px] mb-[15px] ${feedback.ok ? "text-[#32c997]" : "text-[#dc2626]"}`}>
@@ -742,16 +853,18 @@ function ProfileEditorForm({
                   </fieldset>
 
                   <fieldset className="border-0 p-0 m-0 mb-[15px]">
-                    <label htmlFor="acc-bio" className="block text-[14px] font-normal text-[#0c0c0c] mb-[6px]">
-                      Giới thiệu / Điện thoại liên hệ
+                    <label htmlFor="acc-phone" className="block text-[14px] font-normal text-[#0c0c0c] mb-[6px]">
+                      SĐT
                     </label>
-                    <textarea
-                      id="acc-bio"
-                      rows={3}
-                      value={bio}
-                      onChange={(e) => setBio(e.target.value)}
-                      placeholder="Thông tin giới thiệu bản thân hoặc số điện thoại..."
-                      className="newsup-input min-h-[90px]"
+                    <input
+                      id="acc-phone"
+                      type="tel"
+                      inputMode="numeric"
+                      maxLength={15}
+                      value={phone}
+                      onChange={(e) => setPhone(e.target.value.replace(/\D/g, ""))}
+                      placeholder="Nhập số điện thoại liên hệ..."
+                      className="newsup-input h-[40px] px-[20px]"
                     />
                   </fieldset>
 
@@ -764,7 +877,7 @@ function ProfileEditorForm({
                       onClick={() => {
                         setEditingInfo(false);
                         setFullName(user.full_name);
-                        setBio(user.bio ?? "");
+                        setPhone(user.phone ?? "");
                       }}
                       className="ml-[20px] bg-transparent border-0 p-0 underline text-[14px] text-[#0c0c0c] hover:text-[#32c997] cursor-pointer"
                     >
@@ -908,36 +1021,19 @@ function ProfileEditorForm({
 }
 
 export function AccountProfilePanel() {
-  const { user, token, loading, refreshUser, logout } = useAuth();
+  const router = useRouter();
+  const { user, loading, refreshUser, logout } = useAuth();
 
-  if (loading) {
+  useEffect(() => {
+    if (!loading && !user) {
+      router.replace("/account/login");
+    }
+  }, [loading, user, router]);
+
+  if (loading || !user) {
     return (
       <div className="py-[30px] text-[#898989] text-[14px]">
-        Đang tải thông tin tài khoản...
-      </div>
-    );
-  }
-
-  if (!user || !token) {
-    return (
-      <div className="pt-[15px] mb-[40px]">
-        <h1 className="text-[19px] font-normal uppercase text-[#212b25] leading-[22px] mt-[9px] mb-[27px]">
-          TÀI KHOẢN
-        </h1>
-        <p className="text-[14px] text-[#0c0c0c] mb-[20px]">
-          Vui lòng đăng nhập hoặc đăng ký tài khoản mới để quản lý thông tin cá nhân.
-        </p>
-        <div className="flex flex-wrap gap-3">
-          <Link href="/account/login" className="btn-newsup-primary">
-            Đăng nhập
-          </Link>
-          <Link
-            href="/account/register"
-            className="inline-flex items-center px-[25px] h-[40px] border border-[#eaebf3] text-[#0c0c0c] text-[14px] hover:border-[#32c997] hover:text-[#32c997]"
-          >
-            Đăng ký
-          </Link>
-        </div>
+        {loading ? "Đang tải thông tin tài khoản..." : "Đang chuyển về trang đăng nhập..."}
       </div>
     );
   }
@@ -946,7 +1042,6 @@ export function AccountProfilePanel() {
     <ProfileEditorForm
       key={user.id}
       user={user}
-      token={token}
       refreshUser={refreshUser}
       logout={logout}
     />

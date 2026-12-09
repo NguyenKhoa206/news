@@ -3,6 +3,9 @@
 namespace Tests\Feature;
 
 use Illuminate\Support\Facades\DB;
+use Laravel\Socialite\Contracts\User as SocialiteUserContract;
+use Laravel\Socialite\Facades\Socialite;
+use Mockery;
 use Tests\Concerns\SeedsNewsupTestDatabase;
 use Tests\TestCase;
 
@@ -358,5 +361,150 @@ class AuthAndRbacTest extends TestCase
         $this->assertNotNull($staffLog);
         $this->assertStringContainsString('"password_changed":true', (string) $staffLog->new_values);
         $this->assertStringNotContainsString('AuthorNew@2026', (string) $staffLog->new_values);
+    }
+
+    public function test_cookie_auth_stores_httponly_cookies_and_expires_after_one_day(): void
+    {
+        $memberRes = $this->postJson('/api/v1/auth/login', [
+            'email' => 'reader@newsup.local',
+            'password' => 'Reader@2026',
+        ])->assertOk();
+
+        $userCookie = collect($memberRes->headers->getCookies())
+            ->first(fn ($c) => $c->getName() === 'newsup_user_token');
+        $this->assertNotNull($userCookie);
+        $this->assertTrue($userCookie->isHttpOnly());
+        $this->assertSame('lax', strtolower((string) $userCookie->getSameSite()));
+        $this->assertGreaterThanOrEqual(86390, $userCookie->getMaxAge());
+        $this->assertLessThanOrEqual(86405, $userCookie->getMaxAge());
+
+        $adminRes = $this->postJson('/api/v1/admin/auth/login', [
+            'email' => 'avent.team@newsup.local',
+            'password' => 'Newsup@2026',
+        ])->assertOk();
+
+        $adminCookie = collect($adminRes->headers->getCookies())
+            ->first(fn ($c) => $c->getName() === 'newsup_cms_token');
+        $this->assertNotNull($adminCookie);
+        $this->assertTrue($adminCookie->isHttpOnly());
+        $this->assertGreaterThanOrEqual(86390, $adminCookie->getMaxAge());
+        $this->assertLessThanOrEqual(86405, $adminCookie->getMaxAge());
+
+        // Sending both cookies in the same browser keeps User Portal & Admin CMS isolated
+        $this->withCredentials();
+        $this->app['auth']->forgetGuards();
+        $this->withUnencryptedCookies([
+            'newsup_user_token' => (string) $userCookie->getValue(),
+            'newsup_cms_token' => (string) $adminCookie->getValue(),
+        ])->getJson('/api/v1/auth/me')
+            ->assertOk()
+            ->assertJsonPath('user.email', 'reader@newsup.local')
+            ->assertJsonPath('user.account_type', 'member');
+
+        $this->app['auth']->forgetGuards();
+        $this->withUnencryptedCookies([
+            'newsup_user_token' => (string) $userCookie->getValue(),
+            'newsup_cms_token' => (string) $adminCookie->getValue(),
+        ])->getJson('/api/v1/admin/auth/me')
+            ->assertOk()
+            ->assertJsonPath('user.email', 'avent.team@newsup.local')
+            ->assertJsonPath('user.account_type', 'admin');
+
+        // Logout clears only the admin cookie and revokes that token
+        $this->app['auth']->forgetGuards();
+        $logoutRes = $this->withUnencryptedCookie('newsup_cms_token', (string) $adminCookie->getValue())
+            ->postJson('/api/v1/admin/auth/logout')
+            ->assertOk();
+        $clearedAdminCookie = collect($logoutRes->headers->getCookies())
+            ->first(fn ($c) => $c->getName() === 'newsup_cms_token');
+        $this->assertNotNull($clearedAdminCookie);
+        $this->assertSame('', (string) $clearedAdminCookie->getValue());
+
+        $this->app['auth']->forgetGuards();
+        $this->withUnencryptedCookie('newsup_cms_token', (string) $adminCookie->getValue())
+            ->getJson('/api/v1/admin/auth/me')
+            ->assertStatus(401);
+
+        // After 1 day (> 24h), the user token & cookie automatically expire and return 401 + clear cookie
+        $this->travel(25)->hours();
+        $this->app['auth']->forgetGuards();
+        $expiredRes = $this->withUnencryptedCookie('newsup_user_token', (string) $userCookie->getValue())
+            ->getJson('/api/v1/auth/me')
+            ->assertStatus(401);
+        $clearedUserCookie = collect($expiredRes->headers->getCookies())
+            ->first(fn ($c) => $c->getName() === 'newsup_user_token');
+        $this->assertNotNull($clearedUserCookie);
+        $this->assertSame('', (string) $clearedUserCookie->getValue());
+    }
+
+    public function test_social_oauth_google_and_facebook_callbacks_create_members_and_set_one_day_cookie(): void
+    {
+        config([
+            'services.frontend_url' => 'http://localhost:3000',
+            'services.google.client_id' => 'test-google-client-id',
+            'services.google.client_secret' => 'test-google-secret',
+            'services.facebook.client_id' => 'test-fb-app-id',
+            'services.facebook.client_secret' => 'test-fb-secret',
+        ]);
+
+        $googleUser = Mockery::mock(SocialiteUserContract::class);
+        $googleUser->shouldReceive('getId')->andReturn('google-123456');
+        $googleUser->shouldReceive('getEmail')->andReturn('social.google@example.com');
+        $googleUser->shouldReceive('getName')->andReturn('Nguyễn Văn Google');
+        $googleUser->shouldReceive('getNickname')->andReturn(null);
+        $googleUser->shouldReceive('getAvatar')->andReturn('https://example.com/google-avatar.png');
+
+        $googleProvider = Mockery::mock();
+        $googleProvider->shouldReceive('stateless')->andReturnSelf();
+        $googleProvider->shouldReceive('user')->andReturn($googleUser);
+
+        Socialite::shouldReceive('driver')->with('google')->andReturn($googleProvider);
+
+        $googleRes = $this->get('/api/v1/auth/social/google/callback');
+        $googleRes->assertRedirect('http://localhost:3000/account');
+
+        $googleCookie = collect($googleRes->headers->getCookies())
+            ->first(fn ($c) => $c->getName() === 'newsup_user_token');
+        $this->assertNotNull($googleCookie);
+        $this->assertTrue($googleCookie->isHttpOnly());
+        $this->assertGreaterThanOrEqual(86390, $googleCookie->getMaxAge());
+
+        $this->withCredentials();
+        $this->app['auth']->forgetGuards();
+        $this->withUnencryptedCookie('newsup_user_token', (string) $googleCookie->getValue())
+            ->getJson('/api/v1/auth/me')
+            ->assertOk()
+            ->assertJsonPath('user.full_name', 'Nguyễn Văn Google')
+            ->assertJsonPath('user.email', 'social.google@example.com')
+            ->assertJsonPath('user.oauth_provider', 'google')
+            ->assertJsonPath('user.avatar', 'https://example.com/google-avatar.png');
+
+        // Facebook user without email still authenticates with name & avatar
+        $fbUser = Mockery::mock(SocialiteUserContract::class);
+        $fbUser->shouldReceive('getId')->andReturn('fb-987654');
+        $fbUser->shouldReceive('getEmail')->andReturn(null);
+        $fbUser->shouldReceive('getName')->andReturn('Trần Thị Facebook');
+        $fbUser->shouldReceive('getNickname')->andReturn(null);
+        $fbUser->shouldReceive('getAvatar')->andReturn('https://example.com/fb-avatar.png');
+
+        $fbProvider = Mockery::mock();
+        $fbProvider->shouldReceive('stateless')->andReturnSelf();
+        $fbProvider->shouldReceive('user')->andReturn($fbUser);
+
+        Socialite::shouldReceive('driver')->with('facebook')->andReturn($fbProvider);
+
+        $fbRes = $this->get('/api/v1/auth/social/facebook/callback');
+        $fbRes->assertRedirect('http://localhost:3000/account');
+
+        $fbCookie = collect($fbRes->headers->getCookies())
+            ->first(fn ($c) => $c->getName() === 'newsup_user_token');
+        $this->assertNotNull($fbCookie);
+
+        $this->app['auth']->forgetGuards();
+        $this->withUnencryptedCookie('newsup_user_token', (string) $fbCookie->getValue())
+            ->getJson('/api/v1/auth/me')
+            ->assertOk()
+            ->assertJsonPath('user.full_name', 'Trần Thị Facebook')
+            ->assertJsonPath('user.oauth_provider', 'facebook');
     }
 }

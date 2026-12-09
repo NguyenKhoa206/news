@@ -1,93 +1,201 @@
 "use client";
 
-import React, { createContext, useContext, useEffect, useState } from "react";
+import React, { createContext, useCallback, useContext, useEffect, useRef, useState } from "react";
+import { useRouter } from "next/navigation";
 import { clientApi } from "./api";
 import type { User } from "./types";
 
 interface AuthContextValue {
   user: User | null;
-  token: string | null;
   loading: boolean;
-  setSession: (user: User, token: string) => void;
+  setSession: (user: User, expiresAt?: string | null) => void;
   logout: () => Promise<void>;
   refreshUser: () => Promise<void>;
 }
 
 const AuthContext = createContext<AuthContextValue | null>(null);
-const TOKEN_KEY = "newsup_user_token";
-const SYNC_KEY = "newsup_auth_sync";
+const LEGACY_TOKEN_KEY = "newsup_user_token";
+const LEGACY_SYNC_KEY = "newsup_auth_sync";
+const AUTH_CHANNEL = "newsup_auth_sync";
+
+function broadcastAuthChange() {
+  if (typeof BroadcastChannel === "undefined") return;
+  try {
+    const channel = new BroadcastChannel(AUTH_CHANNEL);
+    channel.postMessage({ type: "sync" });
+    channel.close();
+  } catch {
+    // Bỏ qua nếu trình duyệt hạn chế BroadcastChannel
+  }
+}
 
 export function AuthProvider({ children }: { children: React.ReactNode }) {
+  const router = useRouter();
   const [user, setUser] = useState<User | null>(null);
-  const [token, setToken] = useState<string | null>(null);
+  const [expiresAt, setExpiresAt] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
+  const userRef = useRef<User | null>(null);
+  const lastCheckAtRef = useRef(0);
+
+  useEffect(() => {
+    userRef.current = user;
+  }, [user]);
+
+  const redirectToLogin = useCallback(() => {
+    if (typeof window === "undefined") return;
+    const p = window.location.pathname;
+    if (p !== "/account/login" && p !== "/account/register") {
+      router.replace("/account/login");
+    }
+  }, [router]);
 
   useEffect(() => {
     let active = true;
-    const syncFromStorage = async () => {
-      const stored = window.localStorage.getItem(TOKEN_KEY);
-      if (!stored) {
-        if (active) {
-          setToken(null);
-          setUser(null);
-          setLoading(false);
-        }
-        return;
-      }
+    try {
+      window.localStorage.removeItem(LEGACY_TOKEN_KEY);
+      window.localStorage.removeItem(LEGACY_SYNC_KEY);
+    } catch {
+      // Bỏ qua nếu localStorage không khả dụng
+    }
+
+    const syncFromCookie = async () => {
       try {
-        const res = await clientApi<{ user: User }>("/auth/me", { token: stored });
+        lastCheckAtRef.current = Date.now();
+        const res = await clientApi<{ user: User; expires_at?: string | null }>("/auth/me");
         if (active) {
-          setToken(stored);
+          setExpiresAt(res.expires_at ?? null);
           setUser(res.user);
         }
       } catch {
-        window.localStorage.removeItem(TOKEN_KEY);
+        const wasLoggedIn = userRef.current !== null;
         if (active) {
-          setToken(null);
+          setExpiresAt(null);
           setUser(null);
+          if (wasLoggedIn) {
+            redirectToLogin();
+          }
         }
       } finally {
         if (active) setLoading(false);
       }
     };
 
-    Promise.resolve().then(() => void syncFromStorage());
-    const onStorage = (e: StorageEvent) => {
-      if (e.key === null || e.key === TOKEN_KEY || e.key === SYNC_KEY) {
-        void syncFromStorage();
+    Promise.resolve().then(() => void syncFromCookie());
+
+    let channel: BroadcastChannel | null = null;
+    if (typeof BroadcastChannel !== "undefined") {
+      try {
+        channel = new BroadcastChannel(AUTH_CHANNEL);
+        channel.onmessage = () => {
+          void syncFromCookie();
+        };
+      } catch {
+        channel = null;
       }
-    };
-    window.addEventListener("storage", onStorage);
+    }
+
     return () => {
       active = false;
-      window.removeEventListener("storage", onStorage);
+      channel?.close();
     };
-  }, []);
+  }, [redirectToLogin]);
 
-  const setSession = (nextUser: User, nextToken: string) => {
-    window.localStorage.setItem(TOKEN_KEY, nextToken);
-    setToken(nextToken);
+  useEffect(() => {
+    const onUnauthorized = () => {
+      if (!userRef.current) return;
+      setExpiresAt(null);
+      setUser(null);
+      broadcastAuthChange();
+      redirectToLogin();
+    };
+    window.addEventListener("newsup_user_unauthorized", onUnauthorized);
+    return () => window.removeEventListener("newsup_user_unauthorized", onUnauthorized);
+  }, [redirectToLogin]);
+
+  useEffect(() => {
+    if (!user) return;
+
+    const verifySession = () => {
+      if (Date.now() - lastCheckAtRef.current < 5000) return;
+      lastCheckAtRef.current = Date.now();
+      void clientApi<{ user: User; expires_at?: string | null }>("/auth/me")
+        .then((res) => {
+          setExpiresAt(res.expires_at ?? null);
+          setUser(res.user);
+        })
+        .catch(() => {
+          setExpiresAt(null);
+          setUser(null);
+          broadcastAuthChange();
+          redirectToLogin();
+        });
+    };
+
+    const onVisibility = () => {
+      if (document.visibilityState === "visible") {
+        verifySession();
+      }
+    };
+
+    window.addEventListener("focus", verifySession);
+    document.addEventListener("visibilitychange", onVisibility);
+
+    let expiryTimer: number | undefined;
+    if (expiresAt) {
+      const expiresMs = Date.parse(expiresAt);
+      if (!Number.isNaN(expiresMs)) {
+        const delay = Math.max(0, expiresMs - Date.now()) + 1000;
+        if (delay <= 2_147_483_647) {
+          expiryTimer = window.setTimeout(() => {
+            lastCheckAtRef.current = 0;
+            verifySession();
+          }, delay);
+        }
+      }
+    }
+
+    return () => {
+      window.removeEventListener("focus", verifySession);
+      document.removeEventListener("visibilitychange", onVisibility);
+      if (expiryTimer !== undefined) {
+        window.clearTimeout(expiryTimer);
+      }
+    };
+  }, [user, expiresAt, redirectToLogin]);
+
+  const setSession = (nextUser: User, nextExpiresAt?: string | null) => {
+    setExpiresAt(nextExpiresAt ?? null);
     setUser(nextUser);
+    broadcastAuthChange();
   };
 
   const logout = async () => {
-    if (token) {
-      await clientApi("/auth/logout", { method: "POST", token }).catch(() => undefined);
-    }
-    window.localStorage.removeItem(TOKEN_KEY);
-    setToken(null);
+    await clientApi("/auth/logout", { method: "POST" }).catch(() => undefined);
+    setExpiresAt(null);
     setUser(null);
+    broadcastAuthChange();
   };
 
   const refreshUser = async () => {
-    if (!token) return;
-    const res = await clientApi<{ user: User }>("/auth/me", { token });
-    setUser(res.user);
-    window.localStorage.setItem(SYNC_KEY, String(Date.now()));
+    try {
+      lastCheckAtRef.current = Date.now();
+      const res = await clientApi<{ user: User; expires_at?: string | null }>("/auth/me");
+      setExpiresAt(res.expires_at ?? null);
+      setUser(res.user);
+      broadcastAuthChange();
+    } catch {
+      const wasLoggedIn = userRef.current !== null;
+      setExpiresAt(null);
+      setUser(null);
+      if (wasLoggedIn) {
+        broadcastAuthChange();
+        redirectToLogin();
+      }
+    }
   };
 
   return (
-    <AuthContext.Provider value={{ user, token, loading, setSession, logout, refreshUser }}>
+    <AuthContext.Provider value={{ user, loading, setSession, logout, refreshUser }}>
       {children}
     </AuthContext.Provider>
   );

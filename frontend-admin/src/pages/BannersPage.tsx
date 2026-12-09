@@ -1,5 +1,6 @@
 import React, { useCallback, useEffect, useState } from "react";
-import { Edit3, Plus, Trash2, Upload, X } from "lucide-react";
+import { Edit3, Image as ImageIcon, Plus, Trash2, Upload, X } from "lucide-react";
+import { LogoConfigModal } from "../components/LogoConfigModal";
 import { adminApi, peekAdminCache, toDatetimeLocalValue, uploadMediaFile } from "../lib/api";
 import { useEscapeDismiss } from "../lib/useEscapeDismiss";
 import type { Banner } from "../lib/types";
@@ -46,14 +47,23 @@ export function BannersPage() {
   const [modalError, setModalError] = useState("");
   const [form, setForm] = useState<BannerFormState>(EMPTY_BANNER);
   const [feedback, setFeedback] = useState<{ ok: boolean; text: string } | null>(null);
+  const [siteLogo, setSiteLogo] = useState<string | null>(null);
+  const [logoModalOpen, setLogoModalOpen] = useState(false);
 
   useEscapeDismiss(modalOpen, () => setModalOpen(false));
 
   const load = useCallback(async () => {
     setLoading(true);
     try {
-      const res = await adminApi<{ banners: Banner[] }>("/admin/banners");
-      setBanners(res.banners);
+      const [bannersRes, settingsRes] = await Promise.all([
+        adminApi<{ banners: Banner[] }>("/admin/banners"),
+        adminApi<{ settings?: Array<{ setting_key: string; setting_value: string | null }> }>("/admin/settings").catch(() => null),
+      ]);
+      setBanners(bannersRes.banners);
+      if (settingsRes?.settings) {
+        const found = settingsRes.settings.find((s) => s.setting_key === "site_logo");
+        setSiteLogo(found?.setting_value?.trim() || null);
+      }
     } catch (err) {
       setFeedback({ ok: false, text: err instanceof Error ? err.message : "Không thể tải banner." });
     } finally {
@@ -163,6 +173,47 @@ export function BannersPage() {
           {feedback.text}
         </div>
       )}
+
+      <div className="cms-card" style={{ marginBottom: 16 }}>
+        <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 16, flexWrap: "wrap" }}>
+          <div style={{ display: "flex", alignItems: "center", gap: 14 }}>
+            <div
+              style={{
+                width: 140,
+                height: 48,
+                border: "1px solid #e2e6ea",
+                borderRadius: 6,
+                background: "#fff",
+                display: "flex",
+                alignItems: "center",
+                justifyContent: "center",
+                padding: 6,
+              }}
+            >
+              <img
+                src={siteLogo || "/images/logo.png"}
+                alt="Logo trang web"
+                style={{ width: "auto", height: "auto", maxWidth: "100%", maxHeight: "100%", objectFit: "contain", display: "block" }}
+              />
+            </div>
+            <div>
+              <div style={{ fontWeight: 600, color: "#1d2327", marginBottom: 2 }}>Logo trang web</div>
+              <div style={{ fontSize: 12.5, color: "#6c7781" }}>
+                {siteLogo ? siteLogo : "Đang dùng logo mặc định (/images/logo.png)"}
+              </div>
+            </div>
+          </div>
+
+          <button
+            type="button"
+            onClick={() => setLogoModalOpen(true)}
+            className="cms-btn cms-btn-secondary"
+          >
+            <ImageIcon size={15} />
+            <span>Thay đổi Logo trang web</span>
+          </button>
+        </div>
+      </div>
 
       <div className="cms-card">
         {loading && banners.length === 0 ? (
@@ -368,6 +419,17 @@ export function BannersPage() {
           </div>
         </div>
       )}
+
+      <LogoConfigModal
+        open={logoModalOpen}
+        initialLogo={siteLogo}
+        onClose={() => setLogoModalOpen(false)}
+        onSaved={(nextLogoUrl, message) => {
+          setSiteLogo(nextLogoUrl);
+          setLogoModalOpen(false);
+          setFeedback({ ok: true, text: message });
+        }}
+      />
     </div>
   );
 }

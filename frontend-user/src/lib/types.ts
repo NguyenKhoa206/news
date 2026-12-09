@@ -13,6 +13,7 @@ export interface User {
   email: string;
   display_name?: string;
   full_name: string;
+  oauth_provider?: "google" | "facebook" | string | null;
   avatar_url?: string | null;
   phone?: string | null;
   bio?: string | null;

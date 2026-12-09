@@ -29,7 +29,6 @@ import type {
 } from "../lib/types";
 import { StatusBadge } from "../components/StatusBadge";
 import { PlacementWorkspace } from "../components/PlacementWorkspace";
-import { LogoConfigModal } from "../components/LogoConfigModal";
 import { FooterConfigModal } from "../components/FooterConfigModal";
 import { PaginationBar } from "../components/PaginationBar";
 
@@ -162,8 +161,6 @@ export function ArticlesPage() {
   const [thumbUrlInput, setThumbUrlInput] = useState("");
   const [uploadingThumb, setUploadingThumb] = useState(false);
   const [thumbError, setThumbError] = useState("");
-  const [siteLogoUrl, setSiteLogoUrl] = useState<string | null>(null);
-  const [logoModalOpen, setLogoModalOpen] = useState(false);
   const [footerModalOpen, setFooterModalOpen] = useState(false);
 
   useEscapeDismiss(Boolean(catPicker || thumbTarget || hotPickerOpen || hotPickerSlot || pickerSlot), () => {
@@ -247,15 +244,7 @@ export function ArticlesPage() {
     adminApi<{ categories: Category[] }>("/admin/categories")
       .then((res) => setCategories(res.categories))
       .catch(() => undefined);
-    if (canConfigureFooter) {
-      adminApi<{ settings: Array<{ setting_key: string; setting_value: string | null }> }>("/admin/settings")
-        .then((res) => {
-          const found = (res.settings ?? []).find((s) => s.setting_key === "site_logo");
-          setSiteLogoUrl(found?.setting_value ?? null);
-        })
-        .catch(() => undefined);
-    }
-  }, [canConfigureFooter]);
+  }, []);
 
   useEffect(() => {
     void Promise.resolve().then(() => loadArticles());
@@ -1073,7 +1062,6 @@ export function ArticlesPage() {
           <PlacementWorkspace
             placement={placement}
             portalUrl={portalUrl}
-            siteLogoUrl={siteLogoUrl}
             activePage={activeZone}
             onActivePageChange={(nextZone) =>
               updateQuery({
@@ -1121,7 +1109,6 @@ export function ArticlesPage() {
             onResetHotAutoSort={() => void handleResetHotAutoSort()}
             onToggleHot={(art) => void handleToggleHot(art)}
             onOpenThumbModal={openThumbModal}
-            onOpenLogoConfig={() => setLogoModalOpen(true)}
             onOpenFooterConfig={() => setFooterModalOpen(true)}
           />
           )}
@@ -1433,17 +1420,6 @@ export function ArticlesPage() {
         </>
         )}
       </div>
-
-      {/* LOGO CONFIGURATION MODAL */}
-      <LogoConfigModal
-        open={logoModalOpen}
-        initialLogo={siteLogoUrl}
-        onClose={() => setLogoModalOpen(false)}
-        onSaved={(nextLogo, msg) => {
-          setSiteLogoUrl(nextLogo);
-          setFeedback({ ok: true, text: msg });
-        }}
-      />
 
       {/* FOOTER CONFIGURATION MODAL */}
       <FooterConfigModal

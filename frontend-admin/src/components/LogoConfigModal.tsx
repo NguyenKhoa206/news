@@ -154,7 +154,9 @@ export function LogoConfigModal({ open, initialLogo, onClose, onSaved }: LogoCon
                 style={{
                   background: "#ffffff",
                   border: "1px solid #d5dbe1",
-                  padding: "12px 18px",
+                  padding: "10px 16px",
+                  minWidth: 160,
+                  minHeight: 68,
                   display: "inline-flex",
                   alignItems: "center",
                   justifyContent: "center",
@@ -163,14 +165,19 @@ export function LogoConfigModal({ open, initialLogo, onClose, onSaved }: LogoCon
                 <img
                   src={previewUrl}
                   alt="Logo trang web"
-                  width={118}
-                  height={21}
-                  style={{ width: 118, height: 21, objectFit: "contain", display: "block" }}
+                  style={{
+                    width: "auto",
+                    height: "auto",
+                    maxWidth: 180,
+                    maxHeight: 54,
+                    objectFit: "contain",
+                    display: "block",
+                  }}
                 />
               </div>
 
-              <div style={{ fontSize: 12, color: "#59646d" }}>
-                Kích thước chuẩn trên Web: <strong>118 × 21 px</strong>
+              <div style={{ fontSize: 12, color: "#59646d", textAlign: "center" }}>
+                Tự co giãn giữ đúng tỷ lệ (khung tối đa <strong>180 × 54 px</strong> trên Web)
               </div>
 
               <div style={{ display: "flex", gap: 8, flexWrap: "wrap", justifyContent: "center" }}>

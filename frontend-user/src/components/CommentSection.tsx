@@ -15,7 +15,7 @@ function countCommentNodes(nodes: CommentNode[]): number {
 }
 
 export function CommentSection({ articleSlug, initialComments }: CommentSectionProps) {
-  const { user, token } = useAuth();
+  const { user } = useAuth();
   const totalCommentCount = countCommentNodes(initialComments);
   const [guestName, setGuestName] = useState("");
   const [guestEmail, setGuestEmail] = useState("");
@@ -39,7 +39,6 @@ export function CommentSection({ articleSlug, initialComments }: CommentSectionP
       }
       const res = await clientApi<{ message: string }>(`/articles/${articleSlug}/comments`, {
         method: "POST",
-        token,
         body: JSON.stringify(payload),
       });
       setFeedback({ type: "ok", text: res.message });

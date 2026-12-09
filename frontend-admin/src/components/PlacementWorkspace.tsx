@@ -33,7 +33,6 @@ import { PaginationBar } from "./PaginationBar";
 interface PlacementWorkspaceProps {
   placement: ArticlePlacementPayload;
   portalUrl: string;
-  siteLogoUrl?: string | null;
   activePage?: string;
   onActivePageChange?: (page: string) => void;
   homeZoneFilter?: string;
@@ -65,14 +64,12 @@ interface PlacementWorkspaceProps {
   onResetHotAutoSort: () => void;
   onToggleHot: (art: Article) => void;
   onOpenThumbModal: (art: { id: number; title: string; thumbnail_url?: string | null }) => void;
-  onOpenLogoConfig: () => void;
   onOpenFooterConfig: () => void;
 }
 
 export function PlacementWorkspace({
   placement,
   portalUrl,
-  siteLogoUrl,
   activePage: controlledActivePage,
   onActivePageChange,
   homeZoneFilter: controlledHomeZoneFilter,
@@ -99,7 +96,6 @@ export function PlacementWorkspace({
   onResetHotAutoSort,
   onToggleHot,
   onOpenThumbModal,
-  onOpenLogoConfig,
   onOpenFooterConfig,
 }: PlacementWorkspaceProps) {
   // Active page: "home" OR `cat:${slug}` for any full multi-page category
@@ -1081,48 +1077,6 @@ export function PlacementWorkspace({
       <div key={activePage} className="cms-subview-stage">
       {activePage === "home" ? (
         <div style={{ display: "flex", flexDirection: "column", gap: 18 }}>
-          {/* WEBSITE HEADER LOGO */}
-          {canConfigureFooter && (homeZoneFilter === "all" || homeZoneFilter === "hero") && (
-            <div
-              className="cms-webmap-tier"
-              style={{
-                padding: "10px 14px",
-                display: "flex",
-                flexWrap: "wrap",
-                alignItems: "center",
-                justifyContent: "space-between",
-                gap: 10,
-              }}
-            >
-              <div style={{ display: "flex", alignItems: "center", gap: 12, flexWrap: "wrap" }}>
-                <span className="cms-webmap-tier-num">Header</span>
-                <strong style={{ fontSize: 14.5, color: "#2f3e42" }}>Logo trang web</strong>
-                <div
-                  style={{
-                    height: 34,
-                    padding: "4px 10px",
-                    background: "#ffffff",
-                    border: "1px solid #dce1e6",
-                    display: "inline-flex",
-                    alignItems: "center",
-                  }}
-                >
-                  <img
-                    src={(siteLogoUrl || "").trim() || "/images/logo.png"}
-                    alt="Logo trang web"
-                    width={118}
-                    height={21}
-                    style={{ width: 118, height: 21, objectFit: "contain", display: "block" }}
-                  />
-                </div>
-              </div>
-              <button type="button" onClick={onOpenLogoConfig} className="cms-btn cms-btn-primary cms-btn-sm">
-                <ImagePlus size={14} />
-                <span>Thay đổi logo</span>
-              </button>
-            </div>
-          )}
-
           {/* TIER 1: HERO (8/4) */}
           {(homeZoneFilter === "all" || homeZoneFilter === "hero") && (() => {
             const heroManualPin = [

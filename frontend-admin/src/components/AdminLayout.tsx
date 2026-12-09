@@ -92,6 +92,7 @@ export function AdminLayout() {
     .filter((group) => group.items.length > 0);
 
   const handleLogout = async () => {
+    setSidebarOpen(false);
     await logout();
     navigate("/login");
   };
@@ -153,12 +154,26 @@ export function AdminLayout() {
             background: "var(--cms-sidebar-dark)",
             fontSize: "12.5px",
             flexShrink: 0,
+            display: "flex",
+            flexDirection: "column",
+            gap: 10,
           }}
         >
-          <div style={{ fontWeight: 700, color: "#fff" }}>{user?.display_name || user?.full_name}</div>
-          <div style={{ color: "#9eb1b8", marginTop: 2 }}>
-            {user?.roles?.[0]?.title || user?.role?.name || "Nhân sự"}
+          <div>
+            <div style={{ fontWeight: 700, color: "#fff" }}>{user?.display_name || user?.full_name}</div>
+            <div style={{ color: "#9eb1b8", marginTop: 2 }}>
+              {user?.roles?.[0]?.title || user?.role?.name || "Nhân sự"}
+            </div>
           </div>
+
+          <button
+            type="button"
+            onClick={() => void handleLogout()}
+            className="cms-sidebar-logout-btn"
+          >
+            <LogOut size={15} />
+            <span>Đăng xuất</span>
+          </button>
         </div>
       </aside>
 
@@ -188,14 +203,6 @@ export function AdminLayout() {
               <ExternalLink size={14} />
               <span>Xem trang tin</span>
             </a>
-            <button
-              type="button"
-              onClick={() => void handleLogout()}
-              className="cms-btn cms-btn-secondary cms-btn-sm"
-            >
-              <LogOut size={14} />
-              <span>Đăng xuất</span>
-            </button>
           </div>
         </header>
 
