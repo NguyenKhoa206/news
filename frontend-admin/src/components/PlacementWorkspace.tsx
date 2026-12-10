@@ -15,7 +15,6 @@ import {
   ImagePlus,
   Mail,
   PanelBottom,
-  PlayCircle,
   Plus,
   RotateCcw,
   Star,
@@ -239,6 +238,7 @@ export function PlacementWorkspace({
                 <img
                   src={b.image_url}
                   alt={b.title}
+                  referrerPolicy="no-referrer"
                   style={{ width: "100%", height: 60, objectFit: "cover", display: "block" }}
                 />
               </div>
@@ -264,7 +264,7 @@ export function PlacementWorkspace({
       <div key={slotItem.slot} className={`cms-slot-card ${isPrimary ? "primary" : ""}`}>
         <div className="cms-slot-media" style={{ height: mediaHeight }}>
           {art?.thumbnail_url ? (
-            <img src={art.thumbnail_url} alt="" />
+            <img src={art.thumbnail_url} alt="" referrerPolicy="no-referrer" />
           ) : (
             <div style={{ width: "100%", height: "100%", display: "grid", placeItems: "center", fontSize: 12, color: "#59646d" }}>
               {art ? "Chưa có ảnh đại diện" : "Ô trống — chưa ghim bài"}
@@ -388,7 +388,7 @@ export function PlacementWorkspace({
     );
   };
 
-  const renderGrid4Tier = (sec: HomeSectionPlacement, tierLabel: string) => {
+  const renderGrid4Tier = (sec: HomeSectionPlacement, tierLabel: string, cols: 2 | 4 = 4) => {
     const slots = Array.from({ length: Math.min(sec.limit, 4) }, (_, idx) => ({
       slot: idx + 1,
       art: sec.articles[idx] ?? null,
@@ -434,18 +434,18 @@ export function PlacementWorkspace({
         </div>
 
         <div className="cms-webmap-tier-body">
-          <div className="cms-webmap-grid4">
+          <div className={cols === 2 ? "cms-webmap-grid2" : "cms-webmap-grid4"}>
             {slots.map(({ slot, art }) => (
               <div key={slot} className="cms-slot-card">
                 <div className="cms-slot-media" style={{ height: 132 }}>
                   {art?.thumbnail_url ? (
-                    <img src={art.thumbnail_url} alt="" />
+                    <img src={art.thumbnail_url} alt="" referrerPolicy="no-referrer" />
                   ) : (
                     <div style={{ width: "100%", height: "100%", display: "grid", placeItems: "center", fontSize: 11.5, color: "#59646d" }}>
-                      {art ? "Chưa có ảnh" : `Ô Cột ${slot} trống`}
+                      {art ? "Chưa có ảnh" : `Ô ${cols === 2 ? "#" : "Cột "}${slot} trống`}
                     </div>
                   )}
-                  <span className="cms-slot-badge accent">Cột {slot}/4</span>
+                  <span className="cms-slot-badge accent">{cols === 2 ? `Ô #${slot}` : `Cột ${slot}/4`}</span>
                   {art && canEdit && (
                     <button
                       type="button"
@@ -590,7 +590,7 @@ export function PlacementWorkspace({
             <div className="cms-slot-card primary">
               <div className="cms-slot-media" style={{ height: 224 }}>
                 {lead?.thumbnail_url ? (
-                  <img src={lead.thumbnail_url} alt="" />
+                  <img src={lead.thumbnail_url} alt="" referrerPolicy="no-referrer" />
                 ) : (
                   <div style={{ width: "100%", height: "100%", display: "grid", placeItems: "center", fontSize: 12, color: "#59646d" }}>
                     {lead ? "Chưa có ảnh" : "Bài lớn #1 đang trống"}
@@ -854,75 +854,7 @@ export function PlacementWorkspace({
           {/* 2. QUẢNG CÁO 2x2 */}
           {renderAdGrid2x2("Quảng cáo")}
 
-          {/* 3. VIDEO YOUTUBE */}
-          <div className="cms-webmap-col">
-            <div className="cms-webmap-col-head">
-              <strong style={{ fontSize: 13.5, color: "#223040", display: "flex", alignItems: "center", gap: 5 }}>
-                <PlayCircle size={15} color="#d94343" />
-                <span>Video ({sb?.video_count ?? 0})</span>
-              </strong>
-              {canAdd && (
-                <Link to="/articles/new" className="cms-btn cms-btn-secondary cms-btn-sm">
-                  <Plus size={12} />
-                  <span>Bài Video</span>
-                </Link>
-              )}
-            </div>
-            {sb?.video ? (
-              <div className="cms-slot-card">
-                <div className="cms-slot-media" style={{ height: 118 }}>
-                  {sb.video.thumbnail_url ? (
-                    <img src={sb.video.thumbnail_url} alt="" />
-                  ) : (
-                    <div style={{ width: "100%", height: "100%", display: "grid", placeItems: "center", fontSize: 12, color: "#59646d" }}>
-                      Chưa có ảnh
-                    </div>
-                  )}
-                  <span className="cms-slot-badge accent">Video đang phát</span>
-                  {canEdit && (
-                    <button
-                      type="button"
-                      onClick={() => onOpenThumbModal(sb.video!)}
-                      className="cms-slot-img-btn"
-                      title="Đổi ảnh đại diện"
-                    >
-                      <ImagePlus size={12} />
-                      <span>Đổi ảnh</span>
-                    </button>
-                  )}
-                </div>
-                <div className="cms-slot-body">
-                  <Link
-                    to={`/articles/${sb.video.id}`}
-                    className="cms-line-clamp-2"
-                    style={{ fontWeight: 700, color: "#2f3e42", fontSize: 13 }}
-                  >
-                    {sb.video.title}
-                  </Link>
-                  <div style={{ fontSize: 11.5, color: "#6c7781" }}>{formatDateTime(sb.video.published_at)}</div>
-                  <div className="cms-slot-actions" style={{ justifyContent: "flex-end" }}>
-                    <a
-                      href={`${portalUrl}/${sb.video.slug}`}
-                      target="_blank"
-                      rel="noreferrer"
-                      className="cms-btn cms-btn-secondary cms-btn-sm"
-                      title="Xem trên Web"
-                    >
-                      <ExternalLink size={12} />
-                    </a>
-                    <Link to={`/articles/${sb.video.id}`} className="cms-btn cms-btn-primary cms-btn-sm">
-                      <Edit3 size={12} />
-                      <span>Sửa Video</span>
-                    </Link>
-                  </div>
-                </div>
-              </div>
-            ) : (
-              <div style={{ color: "#59646d", fontSize: 12.5 }}>Chưa có bài viết xuất bản nào gắn Link Video.</div>
-            )}
-          </div>
-
-          {/* 4. ĐĂNG KÝ NHẬN TIN */}
+          {/* 3. ĐĂNG KÝ NHẬN TIN */}
           <div className="cms-webmap-col" style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 10, flexWrap: "wrap" }}>
             <div>
               <strong style={{ fontSize: 13.5, color: "#223040", display: "flex", alignItems: "center", gap: 5 }}>
@@ -1652,6 +1584,13 @@ export function PlacementWorkspace({
               </div>
             </div>
           )}
+          {/* EXTRA HOME SECTIONS (e.g. Du lịch — Lưới 2 cột) */}
+          {homeSections.extras.map((sec, idx) =>
+            homeZoneFilter === "all" || homeZoneFilter === sec.slug
+              ? renderGrid4Tier(sec, `Tầng ${7 + idx}`, 2)
+              : null
+          )}
+
           {/* FOOTER BAR SUMMARY (ONLY ON HOMEPAGE VIEW — SYNCS GLOBALLY) */}
           {canConfigureFooter && (homeZoneFilter === "all" || homeZoneFilter === "bottom") && (
             <div
@@ -1790,7 +1729,7 @@ export function PlacementWorkspace({
                             <div key={art.id} className="cms-slot-card">
                               <div className="cms-slot-media" style={{ height: 150 }}>
                                 {art.thumbnail_url ? (
-                                  <img src={art.thumbnail_url} alt="" />
+                                  <img src={art.thumbnail_url} alt="" referrerPolicy="no-referrer" />
                                 ) : (
                                   <div style={{ width: "100%", height: "100%", display: "grid", placeItems: "center", fontSize: 12, color: "#59646d" }}>
                                     Chưa có ảnh đại diện

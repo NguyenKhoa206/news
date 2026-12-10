@@ -33,6 +33,17 @@ const HERO_SLOT_LABELS: Record<number, string> = {
   7: "Hero Phải · Banner 2 (Dưới)",
 };
 
+function isLikelyImageUrl(raw: string): boolean {
+  const s = raw.trim();
+  if (!s) return false;
+  if (s.startsWith("data:image/") || s.startsWith("blob:")) return true;
+  if (/^https?:\/\/[^/\s]+\/.+/i.test(s)) return true;
+  if (s.startsWith("/") && /\.(?:jpe?g|png|webp|gif|avif|bmp|svg|jfif)(?:[?#].*)?$/i.test(s)) {
+    return true;
+  }
+  return false;
+}
+
 function hasMeaningfulContent(html: string): boolean {
   const plain = html.replace(/<[^>]*>/g, "").replace(/&nbsp;/gi, " ").trim();
   if (plain.length > 0) return true;
@@ -86,6 +97,7 @@ function ArticleEditorForm({
   const [extraTags, setExtraTags] = useState("");
   const [uploadingThumb, setUploadingThumb] = useState(false);
   const [thumbDims, setThumbDims] = useState<{ w: number; h: number } | null>(null);
+  const [thumbPreviewError, setThumbPreviewError] = useState(false);
   const [thumbEditorOpen, setThumbEditorOpen] = useState(false);
   const [saving, setSaving] = useState(false);
   const [feedback, setFeedback] = useState<{ ok: boolean; text: string } | null>(initialFlash ?? null);
@@ -97,6 +109,7 @@ function ArticleEditorForm({
     setFeedback(null);
     try {
       const res = await uploadMediaFile(file);
+      setThumbPreviewError(false);
       setThumbnailUrl(res.url);
       const w = res.media?.width;
       const h = res.media?.height;
@@ -521,37 +534,52 @@ function ArticleEditorForm({
                 type="text"
                 disabled={authorLocked}
                 value={thumbnailUrl}
-                onChange={(e) => setThumbnailUrl(e.target.value)}
+                onChange={(e) => {
+                  setThumbPreviewError(false);
+                  setThumbDims(null);
+                  setThumbnailUrl(e.target.value);
+                }}
                 placeholder="Hoặc dán đường dẫn ảnh..."
                 aria-label="Đường dẫn ảnh đại diện"
                 className="cms-input"
               />
 
-              {thumbnailUrl && (
+              {isLikelyImageUrl(thumbnailUrl) && (
                 <div style={{ position: "relative" }}>
-                  <img
-                    src={thumbnailUrl}
-                    alt="Xem trước ảnh đại diện"
-                    referrerPolicy="no-referrer"
-                    title={authorLocked ? undefined : "Nhấn để chỉnh sửa ảnh đại diện"}
-                    onLoad={(e) => {
-                      const w = e.currentTarget.naturalWidth;
-                      const h = e.currentTarget.naturalHeight;
-                      if (w > 0 && h > 0) setThumbDims({ w, h });
-                    }}
-                    onClick={() => {
-                      if (!authorLocked) setThumbEditorOpen(true);
-                    }}
-                    style={{
-                      width: "100%",
-                      maxHeight: 180,
-                      objectFit: "cover",
-                      border: "1px solid #e2e6ea",
-                      cursor: authorLocked ? "default" : "pointer",
-                      display: "block",
-                    }}
-                  />
-                  {thumbDims && (
+                  {!thumbPreviewError ? (
+                    <img
+                      src={thumbnailUrl}
+                      alt="Xem trước ảnh đại diện"
+                      referrerPolicy="no-referrer"
+                      title={authorLocked ? undefined : "Nhấn để chỉnh sửa ảnh đại diện"}
+                      onLoad={(e) => {
+                        setThumbPreviewError(false);
+                        const w = e.currentTarget.naturalWidth;
+                        const h = e.currentTarget.naturalHeight;
+                        if (w > 0 && h > 0) setThumbDims({ w, h });
+                      }}
+                      onError={() => {
+                        setThumbPreviewError(true);
+                        setThumbDims(null);
+                      }}
+                      onClick={() => {
+                        if (!authorLocked) setThumbEditorOpen(true);
+                      }}
+                      style={{
+                        width: "100%",
+                        maxHeight: 180,
+                        objectFit: "cover",
+                        border: "1px solid #e2e6ea",
+                        cursor: authorLocked ? "default" : "pointer",
+                        display: "block",
+                      }}
+                    />
+                  ) : (
+                    <div className="cms-alert-err" style={{ fontSize: 12.5 }}>
+                      Không tải được ảnh đại diện từ đường dẫn này. Kiểm tra lại URL hoặc bấm &quot;Tải ảnh đại diện&quot; từ máy.
+                    </div>
+                  )}
+                  {thumbDims && !thumbPreviewError && (
                     <div
                       style={{
                         fontSize: 11.5,
@@ -653,6 +681,7 @@ function ArticleEditorForm({
         title="Trình chỉnh sửa ảnh đại diện bài viết"
         onClose={() => setThumbEditorOpen(false)}
         onSaved={(newUrl) => {
+          setThumbPreviewError(false);
           setThumbnailUrl(newUrl);
           setFeedback({ ok: true, text: "Đã lưu ảnh đại diện sau khi chỉnh sửa." });
         }}
@@ -680,16 +709,23 @@ export function ArticleFormPage() {
   const [tags, setTags] = useState<Tag[]>(() => cachedTags ?? []);
   const [loading, setLoading] = useState(() => !hasReadyCache);
   const [error, setError] = useState("");
+  const loadedRouteKeyRef = React.useRef<string | null>(hasReadyCache ? (id ?? "new") : null);
 
   useEffect(() => {
     let active = true;
+    const routeKey = id ?? "new";
+    const freshCats = peekAdminCache<{ categories: Category[] }>("/admin/categories")?.categories;
+    const freshTags = peekAdminCache<{ tags: Tag[] }>("/admin/tags")?.tags;
+    const freshArticle = id ? peekAdminCache<{ article: Article }>(`/admin/articles/${id}`)?.article ?? null : null;
+    const readyNow = Boolean(freshCats && freshTags && (!id || freshArticle));
+
     Promise.resolve().then(async () => {
-      if (active) {
-        if (!hasReadyCache) {
-          setLoading(true);
-        }
-        setError("");
+      if (!active) return;
+      if (loadedRouteKeyRef.current !== routeKey && !readyNow) {
+        setLoading(true);
       }
+      setError("");
+
       try {
         const [catRes, tagRes, artRes] = await Promise.all([
           adminApi<{ categories: Category[] }>("/admin/categories"),
@@ -697,11 +733,13 @@ export function ArticleFormPage() {
           id ? adminApi<{ article: Article }>(`/admin/articles/${id}`) : Promise.resolve(null),
         ]);
         if (!active) return;
+        loadedRouteKeyRef.current = routeKey;
         setCategories(catRes.categories);
         setTags(tagRes.tags);
         setArticle(artRes ? artRes.article : null);
       } catch (err) {
-        if (active) {
+        if (!active) return;
+        if (loadedRouteKeyRef.current !== routeKey) {
           setArticle(null);
           setError(err instanceof Error ? err.message : "Không thể tải biểu mẫu bài viết.");
         }
@@ -712,7 +750,7 @@ export function ArticleFormPage() {
     return () => {
       active = false;
     };
-  }, [id, hasReadyCache]);
+  }, [id]);
 
   if (error) return <div className="cms-alert-err">{error}</div>;
   const isMismatch = id ? String(article?.id ?? "") !== id : article !== null;

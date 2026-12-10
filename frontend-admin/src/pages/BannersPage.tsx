@@ -6,10 +6,10 @@ import { useEscapeDismiss } from "../lib/useEscapeDismiss";
 import type { Banner } from "../lib/types";
 
 const POSITION_LABELS: Record<Banner["position"], string> = {
-  header_top: "Banner đầu trang",
+  header_top: "Banner đầu trang chủ",
   home_middle: "Banner giữa trang chủ",
-  sidebar_top: "Banner cột phải trên",
-  sidebar_bottom: "Banner cột phải dưới",
+  sidebar_top: "Quảng cáo 2×2 (Sidebar Trang chủ & Trang con)",
+  sidebar_bottom: "Banner cột phải dưới (Dự phòng)",
   article_bottom: "Banner cuối bài viết",
 };
 
@@ -241,7 +241,8 @@ export function BannersPage() {
                       <img
                         src={b.image_url}
                         alt={b.title}
-                        style={{ width: 84, height: 42, objectFit: "cover", border: "1px solid #e2e6ea" }}
+                        referrerPolicy="no-referrer"
+                        style={{ width: 84, height: 42, objectFit: "cover", border: "1px solid #e2e6ea", display: "block" }}
                       />
                     </td>
                     <td>
@@ -334,7 +335,12 @@ export function BannersPage() {
                   </label>
                 </div>
                 {form.image_url && (
-                  <img src={form.image_url} alt="" style={{ maxWidth: "100%", maxHeight: 120, border: "1px solid #e2e6ea" }} />
+                  <img
+                    src={form.image_url}
+                    alt=""
+                    referrerPolicy="no-referrer"
+                    style={{ maxWidth: "100%", maxHeight: 120, border: "1px solid #e2e6ea", display: "block" }}
+                  />
                 )}
               </div>
 

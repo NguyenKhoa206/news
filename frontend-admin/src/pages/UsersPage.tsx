@@ -411,7 +411,7 @@ export function UsersPage() {
                   />
                 </div>
                 <div>
-                  <label className="cms-label">Số điện thoại (10 số)</label>
+                  <label className="cms-label">Số điện thoại</label>
                   <input
                     type="tel"
                     inputMode="numeric"

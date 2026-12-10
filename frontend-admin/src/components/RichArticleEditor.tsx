@@ -188,6 +188,17 @@ const HIGHLIGHT_COLORS = [
   { label: "Hồng nhạt", value: "#fee2e2" },
 ];
 
+function isLikelyImageUrl(raw: string): boolean {
+  const s = raw.trim();
+  if (!s) return false;
+  if (s.startsWith("data:image/") || s.startsWith("blob:")) return true;
+  if (/^https?:\/\/[^/\s]+\/.+/i.test(s)) return true;
+  if (s.startsWith("/") && /\.(?:jpe?g|png|webp|gif|avif|bmp|svg|jfif)(?:[?#].*)?$/i.test(s)) {
+    return true;
+  }
+  return false;
+}
+
 function escapeHtml(text: string): string {
   return text
     .replace(/&/g, "&amp;")
@@ -230,6 +241,8 @@ export function RichArticleEditor({
   const fileInputRef = useRef<HTMLInputElement>(null);
   const savedRangeRef = useRef<Range | null>(null);
   const lastEmittedRef = useRef<string>(value);
+  const prevModeRef = useRef<EditorMode>("visual");
+  const initializedVisualRef = useRef(false);
   const selectedImgRef = useRef<HTMLImageElement | null>(null);
   const editingImgRef = useRef<HTMLImageElement | null>(null);
 
@@ -263,7 +276,9 @@ export function RichArticleEditor({
   const [imgAlign, setImgAlign] = useState<ImageAlign>("center");
   const [uploadingImg, setUploadingImg] = useState(false);
   const [imgError, setImgError] = useState("");
+  const [imgPreviewFailed, setImgPreviewFailed] = useState(false);
   const [imgModalDims, setImgModalDims] = useState<{ w: number; h: number } | null>(null);
+  const [inlineMediaNotice, setInlineMediaNotice] = useState<{ err?: boolean; text: string } | null>(null);
   const [editingExistingImg, setEditingExistingImg] = useState(false);
   const [selectedImgState, setSelectedImgState] = useState<SelectedImageMeta | null>(null);
   const [customImgSizeInput, setCustomImgSizeInput] = useState("");
@@ -278,16 +293,24 @@ export function RichArticleEditor({
 
   const stats = useMemo(() => computeStats(value), [value]);
 
-  // Synchronize external value -> contentEditable only when changed outside input
+  // Synchronize external value -> contentEditable only on mount, mode switch back to visual, or external prop change
   useEffect(() => {
-    if (mode !== "visual") return;
+    const prevMode = prevModeRef.current;
+    prevModeRef.current = mode;
+
+    if (mode !== "visual") {
+      initializedVisualRef.current = false;
+      return;
+    }
     const el = editorRef.current;
     if (!el) return;
-    if (value !== lastEmittedRef.current || el.innerHTML !== value) {
-      if (document.activeElement !== el || value !== lastEmittedRef.current) {
-        el.innerHTML = value || "<p><br></p>";
-        lastEmittedRef.current = value;
-      }
+
+    const switchedToVisual = prevMode !== "visual";
+    const externalValueChanged = value !== lastEmittedRef.current;
+    if (!initializedVisualRef.current || switchedToVisual || externalValueChanged) {
+      el.innerHTML = value || "<p><br></p>";
+      lastEmittedRef.current = value;
+      initializedVisualRef.current = true;
     }
   }, [value, mode]);
 
@@ -454,7 +477,15 @@ export function RichArticleEditor({
     if (savedRangeRef.current && el.contains(savedRangeRef.current.startContainer)) {
       sel.removeAllRanges();
       sel.addRange(savedRangeRef.current);
+      return;
     }
+
+    const fallbackRange = document.createRange();
+    fallbackRange.selectNodeContents(el);
+    fallbackRange.collapse(false);
+    sel.removeAllRanges();
+    sel.addRange(fallbackRange);
+    savedRangeRef.current = fallbackRange.cloneRange();
   };
 
   const execCommand = (command: string, commandValue?: string) => {
@@ -465,17 +496,95 @@ export function RichArticleEditor({
     refreshToolbarState();
   };
 
-  const insertHtmlAtCursor = (htmlSnippet: string) => {
+  const insertHtmlAtCursor = (htmlSnippet: string, isBlock = false) => {
     if (disabled) return;
     if (mode === "html") {
       onChange(`${value}\n${htmlSnippet}`);
       return;
     }
+    const el = editorRef.current;
+    if (!el) return;
     restoreSelection();
-    const inserted = document.execCommand("insertHTML", false, htmlSnippet);
-    if (!inserted && editorRef.current) {
-      editorRef.current.insertAdjacentHTML("beforeend", htmlSnippet);
+
+    const sel = window.getSelection();
+    if (!isBlock) {
+      const inserted = document.execCommand("insertHTML", false, htmlSnippet);
+      if (!inserted) {
+        el.insertAdjacentHTML("beforeend", htmlSnippet);
+      }
+      emitVisualChange();
+      refreshToolbarState();
+      return;
     }
+
+    const template = document.createElement("template");
+    template.innerHTML = htmlSnippet;
+    const nodes = Array.from(template.content.childNodes);
+    if (nodes.length === 0) return;
+
+    const lastNode = nodes[nodes.length - 1];
+    const frag = document.createDocumentFragment();
+    for (const node of nodes) {
+      frag.appendChild(node);
+    }
+
+    let range = sel && sel.rangeCount > 0 && el.contains(sel.anchorNode)
+      ? sel.getRangeAt(0)
+      : null;
+
+    if (!range) {
+      range = document.createRange();
+      range.selectNodeContents(el);
+      range.collapse(false);
+    }
+
+    // Find top-level block child directly inside editorRef so <figure> is never nested inside <p>
+    let topBlock: HTMLElement | null = null;
+    let cursorNode: Node | null = range.startContainer;
+    while (cursorNode && cursorNode !== el) {
+      if (
+        cursorNode instanceof HTMLElement &&
+        cursorNode.parentElement === el &&
+        /^(P|DIV|H[1-6]|BLOCKQUOTE|PRE)$/i.test(cursorNode.tagName)
+      ) {
+        topBlock = cursorNode;
+        break;
+      }
+      cursorNode = cursorNode.parentNode;
+    }
+
+    if (topBlock) {
+      const isEmptyBlock =
+        topBlock.textContent?.trim() === "" &&
+        !topBlock.querySelector("img, iframe, video, audio, table, figure");
+      if (isEmptyBlock) {
+        topBlock.replaceWith(frag);
+      } else {
+        range.deleteContents();
+        topBlock.after(frag);
+      }
+    } else {
+      range.deleteContents();
+      if (el.contains(range.startContainer) && range.startContainer !== el) {
+        el.appendChild(frag);
+      } else {
+        range.insertNode(frag);
+      }
+    }
+
+    if (sel) {
+      const nextRange = document.createRange();
+      if (lastNode instanceof Element && lastNode.tagName === "P") {
+        nextRange.setStart(lastNode, 0);
+      } else {
+        nextRange.setStartAfter(lastNode);
+      }
+      nextRange.collapse(true);
+      sel.removeAllRanges();
+      sel.addRange(nextRange);
+      savedRangeRef.current = nextRange.cloneRange();
+    }
+
     emitVisualChange();
     refreshToolbarState();
   };
@@ -505,6 +614,7 @@ export function RichArticleEditor({
       setImgCustomWidth("480px");
       setImgAlign("center");
       setImgModalDims(null);
+      setImgPreviewFailed(false);
       setImgError("");
     } else if (target === "video") {
       setVideoInput("");
@@ -527,8 +637,10 @@ export function RichArticleEditor({
     if (!file) return;
     setUploadingImg(true);
     setImgError("");
+    setImgPreviewFailed(false);
     try {
       const res = await uploadMediaFile(file);
+      setImgPreviewFailed(false);
       setImgUrl(res.url);
       if (res.media?.width && res.media?.height) {
         setImgModalDims({ w: res.media.width, h: res.media.height });
@@ -550,6 +662,10 @@ export function RichArticleEditor({
       setImgError("Vui lòng tải ảnh từ máy hoặc nhập đường dẫn ảnh.");
       return;
     }
+    if (/^(javascript:|file:|webkit-fake-url:)/i.test(cleanUrl) || /^[a-z]:\\/i.test(cleanUrl)) {
+      setImgError("Đường dẫn cục bộ hoặc không hợp lệ không hiển thị được trên web. Vui lòng dùng nút \"Tải ảnh từ máy\".");
+      return;
+    }
     const resolvedSize =
       imgWidth === "custom" ? normalizeImageSize(imgCustomWidth) : imgWidth;
     if (!resolvedSize) {
@@ -566,6 +682,7 @@ export function RichArticleEditor({
       const targetImg = editingImgRef.current;
       targetImg.setAttribute("src", cleanUrl);
       targetImg.setAttribute("alt", altText);
+      targetImg.setAttribute("referrerpolicy", "no-referrer");
       const figure = targetImg.closest("figure");
       if (figure) {
         let captionEl = figure.querySelector("figcaption");
@@ -611,8 +728,8 @@ export function RichArticleEditor({
       ? `<figcaption>${escapeHtml(imgCaption.trim())}</figcaption>`
       : "";
 
-    const snippet = `<figure style="${figureStyle}"><img src="${escapeHtml(cleanUrl)}" alt="${cleanAlt}"${dataCustomAttr} style="${imgStyle}" />${captionHtml}</figure><p><br></p>`;
-    insertHtmlAtCursor(snippet);
+    const snippet = `<figure style="${figureStyle}"><img src="${escapeHtml(cleanUrl)}" alt="${cleanAlt}" referrerpolicy="no-referrer"${dataCustomAttr} style="${imgStyle}" />${captionHtml}</figure><p><br></p>`;
+    insertHtmlAtCursor(snippet, true);
     setActiveModal(null);
   };
 
@@ -623,7 +740,7 @@ export function RichArticleEditor({
       return;
     }
     const snippet = `<div style="margin:16px 0;"><iframe src="${escapeHtml(embedUrl)}" title="Video minh họa" width="100%" height="380" allowfullscreen="true"></iframe></div><p><br></p>`;
-    insertHtmlAtCursor(snippet);
+    insertHtmlAtCursor(snippet, true);
     setActiveModal(null);
   };
 
@@ -649,23 +766,172 @@ export function RichArticleEditor({
       html += "</tr>";
     }
     html += "</tbody></table><p><br></p>";
-    insertHtmlAtCursor(html);
+    insertHtmlAtCursor(html, true);
     setActiveModal(null);
+  };
+
+  const buildImageFigureHtml = (url: string, altText?: string) => {
+    const cleanAlt = escapeHtml((altText || articleTitle || "Hình minh họa bài viết").trim());
+    return `<figure style="margin:16px auto;max-width:100%;text-align:center;"><img src="${escapeHtml(url)}" alt="${cleanAlt}" referrerpolicy="no-referrer" style="max-width:100%;width:auto;height:auto;" /></figure><p><br></p>`;
+  };
+
+  const dataUrlToImageFile = (dataUrl: string, index: number): File | null => {
+    const match = dataUrl.match(/^data:(image\/(?:png|jpeg|jpg|webp|gif));base64,(.+)$/i);
+    if (!match) return null;
+    try {
+      const mime = match[1].toLowerCase() === "image/jpg" ? "image/jpeg" : match[1].toLowerCase();
+      const binary = atob(match[2]);
+      const bytes = new Uint8Array(binary.length);
+      for (let i = 0; i < binary.length; i++) {
+        bytes[i] = binary.charCodeAt(i);
+      }
+      const ext = mime === "image/png" ? "png" : mime === "image/webp" ? "webp" : mime === "image/gif" ? "gif" : "jpg";
+      return new File([bytes], `pasted-image-${Date.now()}-${index}.${ext}`, { type: mime });
+    } catch {
+      return null;
+    }
+  };
+
+  const uploadAndInsertImageFiles = async (files: File[]) => {
+    if (disabled || files.length === 0) return;
+    setInlineMediaNotice({ text: `Đang tải ${files.length} ảnh lên máy chủ...` });
+    let insertedCount = 0;
+    let lastErr = "";
+
+    for (const file of files) {
+      try {
+        const res = await uploadMediaFile(file);
+        insertHtmlAtCursor(buildImageFigureHtml(res.url), true);
+        insertedCount++;
+      } catch (err) {
+        lastErr = err instanceof Error ? err.message : "Tải ảnh lên thất bại.";
+      }
+    }
+
+    if (lastErr) {
+      setInlineMediaNotice({
+        err: true,
+        text: insertedCount > 0 ? `Đã chèn ${insertedCount} ảnh, một số ảnh lỗi: ${lastErr}` : lastErr,
+      });
+    } else {
+      setInlineMediaNotice(null);
+    }
   };
 
   const handlePaste = (e: React.ClipboardEvent<HTMLDivElement>) => {
     if (disabled) return;
-    // Preserve clean HTML or fallback to plain text nicely
+
+    const clipboardImages: File[] = [];
+    if (e.clipboardData.files && e.clipboardData.files.length > 0) {
+      for (const f of Array.from(e.clipboardData.files)) {
+        if (f.type.startsWith("image/")) clipboardImages.push(f);
+      }
+    }
+    if (clipboardImages.length === 0 && e.clipboardData.items) {
+      for (const item of Array.from(e.clipboardData.items)) {
+        if (item.kind === "file" && item.type.startsWith("image/")) {
+          const f = item.getAsFile();
+          if (f) clipboardImages.push(f);
+        }
+      }
+    }
+
     const html = e.clipboardData.getData("text/html");
+    // Pure pasted image files (e.g. screenshot Ctrl+V or Copy Image from desktop/Paint)
+    if (clipboardImages.length > 0 && (!html || /<\s*img\b/i.test(html))) {
+      e.preventDefault();
+      void uploadAndInsertImageFiles(clipboardImages);
+      return;
+    }
+
     if (html) {
       e.preventDefault();
-      const cleaned = html
-        .replace(/<!--[\s\S]*?-->/g, "")
-        .replace(/<\s*(script|style|meta|link|xml|o:p)[^>]*>[\s\S]*?<\/\s*\1\s*>/gi, "")
-        .replace(/\s+(class|lang|data-[a-z0-9_-]+)="[^"]*"/gi, "")
-        .replace(/\s+style="[^"]*"/gi, "");
-      document.execCommand("insertHTML", false, cleaned);
+      const doc = new DOMParser().parseFromString(html, "text/html");
+      doc.querySelectorAll("script, style, meta, link, xml").forEach((node) => node.remove());
+
+      const dataImgsToUpload: Array<{ el: HTMLImageElement; file: File }> = [];
+      let imgSeq = 0;
+      doc.querySelectorAll("img").forEach((img) => {
+        const lazySrc =
+          img.getAttribute("data-src") ||
+          img.getAttribute("data-original") ||
+          img.getAttribute("data-lazy-src") ||
+          "";
+        const curSrc = (img.getAttribute("src") || "").trim();
+        const isPlaceholder =
+          !curSrc ||
+          curSrc.startsWith("data:image/gif") ||
+          curSrc.startsWith("data:image/svg");
+        const resolved = lazySrc && isPlaceholder ? lazySrc.trim() : curSrc;
+
+        if (!resolved || /^(javascript:|file:|webkit-fake-url:)/i.test(resolved)) {
+          img.remove();
+          return;
+        }
+        if (resolved.startsWith("data:image/")) {
+          const file = dataUrlToImageFile(resolved, imgSeq++);
+          if (file) {
+            const placeholderId = `newsup-paste-img-${Date.now()}-${imgSeq}`;
+            img.setAttribute("src", placeholderId);
+            dataImgsToUpload.push({ el: img, file });
+          } else {
+            img.remove();
+            return;
+          }
+        } else {
+          img.setAttribute("src", resolved);
+        }
+        img.setAttribute("referrerpolicy", "no-referrer");
+      });
+
+      doc.querySelectorAll("*").forEach((node) => {
+        node.removeAttribute("class");
+        node.removeAttribute("lang");
+        node.removeAttribute("style");
+        for (const attr of Array.from(node.attributes)) {
+          if (attr.name.startsWith("data-") && attr.name !== "data-custom-size") {
+            node.removeAttribute(attr.name);
+          }
+        }
+      });
+
+      if (dataImgsToUpload.length > 0) {
+        const rawHtml = doc.body.innerHTML;
+        void (async () => {
+          setInlineMediaNotice({ text: `Đang tải ${dataImgsToUpload.length} ảnh từ nội dung dán...` });
+          let finalHtml = rawHtml;
+          let errMsg = "";
+          for (const item of dataImgsToUpload) {
+            const marker = item.el.getAttribute("src") || "";
+            try {
+              const res = await uploadMediaFile(item.file);
+              finalHtml = finalHtml.replace(marker, escapeHtml(res.url));
+            } catch (err) {
+              errMsg = err instanceof Error ? err.message : "Tải ảnh dán thất bại.";
+              finalHtml = finalHtml.replace(new RegExp(`<img[^>]*src=["']${marker}["'][^>]*>`, "gi"), "");
+            }
+          }
+          insertHtmlAtCursor(finalHtml, false);
+          setInlineMediaNotice(errMsg ? { err: true, text: errMsg } : null);
+        })();
+        return;
+      }
+
+      document.execCommand("insertHTML", false, doc.body.innerHTML);
       emitVisualChange();
+    }
+  };
+
+  const handleDrop = (e: React.DragEvent<HTMLDivElement>) => {
+    const droppedImages = Array.from(e.dataTransfer.files || []).filter((f) =>
+      f.type.startsWith("image/")
+    );
+    if (droppedImages.length > 0) {
+      e.preventDefault();
+      e.stopPropagation();
+      if (!disabled) {
+        void uploadAndInsertImageFiles(droppedImages);
+      }
     }
   };
 
@@ -1061,7 +1327,8 @@ export function RichArticleEditor({
             onMouseDown={(e) => e.preventDefault()}
             onClick={() =>
               insertHtmlAtCursor(
-                `<div class="newsup-callout"><p><strong>Điểm nhấn bài viết:</strong> Nhập nội dung tóm tắt nổi bật tại đây...</p></div><p><br></p>`
+                `<div class="newsup-callout"><p><strong>Điểm nhấn bài viết:</strong> Nhập nội dung tóm tắt nổi bật tại đây...</p></div><p><br></p>`,
+                true
               )
             }
             title="Chèn hộp điểm nhấn báo chí"
@@ -1268,6 +1535,15 @@ export function RichArticleEditor({
         </div>
       )}
 
+      {inlineMediaNotice && (
+        <div
+          className={inlineMediaNotice.err ? "cms-alert-err" : "cms-alert-ok"}
+          style={{ margin: "6px 10px 0", padding: "6px 10px", fontSize: 12.5 }}
+        >
+          {inlineMediaNotice.text}
+        </div>
+      )}
+
       {/* Editor Canvas */}
       {mode === "visual" && (
         <div
@@ -1282,6 +1558,12 @@ export function RichArticleEditor({
           onInput={emitVisualChange}
           onBlur={emitVisualChange}
           onPaste={handlePaste}
+          onDragOver={(e) => {
+            if (!disabled && Array.from(e.dataTransfer.types || []).includes("Files")) {
+              e.preventDefault();
+            }
+          }}
+          onDrop={handleDrop}
           onKeyUp={refreshToolbarState}
           onMouseUp={refreshToolbarState}
           onClick={(e) => {
@@ -1450,46 +1732,65 @@ export function RichArticleEditor({
                 <input
                   type="text"
                   value={imgUrl}
-                  onChange={(e) => setImgUrl(e.target.value)}
+                  onChange={(e) => {
+                    setImgPreviewFailed(false);
+                    setImgModalDims(null);
+                    setImgError("");
+                    setImgUrl(e.target.value);
+                  }}
                   placeholder="/storage/uploads/... hoặc https://..."
                   className="cms-input"
                 />
               </div>
 
-              {imgUrl && (
+              {isLikelyImageUrl(imgUrl) && (
                 <div style={{ display: "flex", flexDirection: "column", gap: 6 }}>
-                  <img
-                    src={imgUrl}
-                    alt="Xem trước"
-                    onLoad={(e) => {
-                      const w = e.currentTarget.naturalWidth;
-                      const h = e.currentTarget.naturalHeight;
-                      if (w > 0 && h > 0) setImgModalDims({ w, h });
-                    }}
-                    style={{ maxWidth: "100%", maxHeight: 160, objectFit: "contain", border: "1px solid #e2e6ea" }}
-                  />
-                  {imgModalDims && (
+                  {!imgPreviewFailed ? (
+                    <img
+                      src={imgUrl}
+                      alt="Xem trước"
+                      referrerPolicy="no-referrer"
+                      onLoad={(e) => {
+                        setImgPreviewFailed(false);
+                        const w = e.currentTarget.naturalWidth;
+                        const h = e.currentTarget.naturalHeight;
+                        if (w > 0 && h > 0) setImgModalDims({ w, h });
+                      }}
+                      onError={() => {
+                        setImgPreviewFailed(true);
+                        setImgModalDims(null);
+                      }}
+                      style={{ maxWidth: "100%", maxHeight: 160, objectFit: "contain", border: "1px solid #e2e6ea" }}
+                    />
+                  ) : (
+                    <div className="cms-alert-err" style={{ fontSize: 12.5 }}>
+                      Không tải được ảnh xem trước từ đường dẫn này. Kiểm tra lại URL hoặc bấm &quot;Tải ảnh từ máy&quot;.
+                    </div>
+                  )}
+                  {imgModalDims && !imgPreviewFailed && (
                     <div style={{ fontSize: 12, color: imgModalDims.w < 400 ? "#b45309" : "#6c7781" }}>
                       Kích thước ảnh gốc: <strong>{imgModalDims.w}×{imgModalDims.h}px</strong>
                       {imgModalDims.w < 400 ? " (hơi nhỏ — nên giữ cỡ Gốc để không vỡ nét)" : ""}
                     </div>
                   )}
-                  <div>
-                    <button
-                      type="button"
-                      onClick={() =>
-                        setArticleImgEditor({
-                          open: true,
-                          target: "modal",
-                          url: imgUrl,
-                        })
-                      }
-                      className="cms-btn cms-btn-secondary cms-btn-sm"
-                    >
-                      <SlidersHorizontal size={13} />
-                      <span>Chỉnh sửa ảnh (Cắt / Xoay / Cỡ)</span>
-                    </button>
-                  </div>
+                  {!imgPreviewFailed && (
+                    <div>
+                      <button
+                        type="button"
+                        onClick={() =>
+                          setArticleImgEditor({
+                            open: true,
+                            target: "modal",
+                            url: imgUrl,
+                          })
+                        }
+                        className="cms-btn cms-btn-secondary cms-btn-sm"
+                      >
+                        <SlidersHorizontal size={13} />
+                        <span>Chỉnh sửa ảnh (Cắt / Xoay / Cỡ)</span>
+                      </button>
+                    </div>
+                  )}
                 </div>
               )}
 
@@ -1679,6 +1980,8 @@ export function RichArticleEditor({
           onClose={() => setArticleImgEditor((prev) => ({ ...prev, open: false }))}
           onSaved={(newUrl) => {
             if (articleImgEditor.target === "modal") {
+              setImgPreviewFailed(false);
+              setImgModalDims(null);
               setImgUrl(newUrl);
               setImgError("");
             } else {

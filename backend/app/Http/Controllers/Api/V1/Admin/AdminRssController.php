@@ -149,7 +149,7 @@ class AdminRssController extends Controller
     public function index(): JsonResponse
     {
         $sources = RssSource::query()
-            ->with(['category:id,name,slug', 'author:id,username,display_name'])
+            ->with(['category:id,parent_id,name,slug', 'category.parent:id,name,slug', 'author:id,username,display_name'])
             ->orderByDesc('id')
             ->get();
 
@@ -220,7 +220,7 @@ class AdminRssController extends Controller
             'is_active' => (bool) ($data['is_active'] ?? true),
         ]);
 
-        $source->load(['category:id,name,slug', 'author:id,username,display_name']);
+        $source->load(['category:id,parent_id,name,slug', 'category.parent:id,name,slug', 'author:id,username,display_name']);
         AdminLog::record($user, 'rss', 'create', RssSource::class, $source->id, null, $source->toArray(), $request);
 
         return response()->json([
@@ -262,7 +262,7 @@ class AdminRssController extends Controller
         $old = $source->toArray();
         $source->fill($data);
         $source->save();
-        $source->load(['category:id,name,slug', 'author:id,username,display_name']);
+        $source->load(['category:id,parent_id,name,slug', 'category.parent:id,name,slug', 'author:id,username,display_name']);
 
         AdminLog::record($request->user(), 'rss', 'update', RssSource::class, $source->id, $old, $source->toArray(), $request);
 
@@ -287,7 +287,7 @@ class AdminRssController extends Controller
     {
         $source = RssSource::query()->findOrFail($id);
         $result = RssImporter::importSource($source, true);
-        $source->refresh()->load(['category:id,name,slug', 'author:id,username,display_name']);
+        $source->refresh()->load(['category:id,parent_id,name,slug', 'category.parent:id,name,slug', 'author:id,username,display_name']);
 
         AdminLog::record(
             $request->user(),

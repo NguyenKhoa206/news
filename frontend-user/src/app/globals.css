@@ -599,13 +599,15 @@ input.newsup-input {
 .article-rte img {
   position: static !important;
   max-width: 100% !important;
-  width: auto !important;
   height: auto !important;
   max-height: none !important;
   display: block !important;
   margin: 18px auto;
   border-radius: 12px;
   box-shadow: 0 6px 20px rgba(15, 23, 42, 0.08);
+}
+.article-rte img:not([data-custom-size="1"]) {
+  width: auto !important;
 }
 .article-rte img[data-custom-size="1"] {
   max-width: 100% !important;
@@ -615,13 +617,16 @@ input.newsup-input {
 .article-rte .fig-picture {
   display: block !important;
   position: static !important;
-  width: auto !important;
   max-width: 100% !important;
   height: auto !important;
   padding-bottom: 0 !important;
   margin: 18px auto;
   text-align: center;
   overflow: hidden;
+}
+.article-rte figure:not([style*="width"]),
+.article-rte .fig-picture {
+  width: auto !important;
 }
 .article-rte figure img {
   margin: 0 auto 8px;

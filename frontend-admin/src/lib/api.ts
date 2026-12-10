@@ -163,6 +163,7 @@ const ROUTE_PREFETCH_ENDPOINTS: Record<string, string[]> = {
   "/categories": ["/admin/categories"],
   "/tags": ["/admin/tags"],
   "/comments": ["/admin/comments?page=1&per_page=15"],
+  "/chats": ["/admin/chats?page=1&per_page=20"],
   "/banners": ["/admin/banners"],
   "/newsletter": ["/admin/newsletter?page=1&per_page=20"],
   "/roles": ["/admin/roles", "/admin/permissions/tree"],

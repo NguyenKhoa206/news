@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useState } from "react";
 import { Link } from "react-router-dom";
 import { CheckCircle2, ExternalLink, Plus, Power, RefreshCw, Rss, Trash2 } from "lucide-react";
-import { adminApi, formatDateTime } from "../lib/api";
+import { adminApi, formatDateTime, peekAdminCache } from "../lib/api";
 import { useAuth } from "../lib/auth";
 import type { Category } from "../lib/types";
 
@@ -18,7 +18,13 @@ interface RssSourceItem {
   last_status?: string | null;
   last_message?: string | null;
   imported_count: number;
-  category?: { id: number; name: string; slug: string } | null;
+  category?: {
+    id: number;
+    parent_id?: number | null;
+    name: string;
+    slug: string;
+    parent?: { id: number; name: string; slug: string } | null;
+  } | null;
 }
 
 interface RssPreset {
@@ -41,10 +47,11 @@ export function RssSourcesPage() {
   const canDelete = hasPermission("articles.del");
   const canFetch = hasPermission("articles.add", "articles.update");
 
-  const [sources, setSources] = useState<RssSourceItem[]>([]);
-  const [categories, setCategories] = useState<Category[]>([]);
-  const [presets, setPresets] = useState<RssPreset[]>([]);
-  const [loading, setLoading] = useState(true);
+  const cached = peekAdminCache<RssIndexPayload>("/admin/rss-sources");
+  const [sources, setSources] = useState<RssSourceItem[]>(() => cached?.sources ?? []);
+  const [categories, setCategories] = useState<Category[]>(() => cached?.categories ?? []);
+  const [presets, setPresets] = useState<RssPreset[]>(() => cached?.presets ?? []);
+  const [loading, setLoading] = useState(() => !cached);
   const [syncingAll, setSyncingAll] = useState(false);
   const [fetchingId, setFetchingId] = useState<number | null>(null);
   const [submitting, setSubmitting] = useState(false);
@@ -52,7 +59,7 @@ export function RssSourcesPage() {
 
   const [name, setName] = useState("");
   const [feedUrl, setFeedUrl] = useState("");
-  const [categoryId, setCategoryId] = useState("");
+  const [categoryId, setCategoryId] = useState(() => String(cached?.categories?.[0]?.id ?? ""));
   const [defaultStatus, setDefaultStatus] = useState<"published" | "draft">("published");
   const [maxItems, setMaxItems] = useState(5);
   const [fetchFullContent, setFetchFullContent] = useState(true);
@@ -216,19 +223,19 @@ export function RssSourcesPage() {
   const existingUrls = new Set(sources.map((s) => s.feed_url.toLowerCase()));
 
   return (
-    <div className="space-y-5">
-      <div className="flex flex-wrap items-center justify-between gap-3">
+    <div>
+      <div className="cms-page-header">
         <div>
-          <h1 className="text-xl font-bold text-[#0f172a] flex items-center gap-2">
-            <Rss size={20} className="text-[#169c70]" />
+          <h1 className="cms-page-title" style={{ display: "flex", alignItems: "center", gap: 8 }}>
+            <Rss size={20} color="#127a58" />
             <span>Tự động lấy tin từ nguồn khác (RSS)</span>
           </h1>
-          <p className="text-sm text-[#64748b] mt-1">
+          <div style={{ fontSize: 13, color: "#59646d", marginTop: 4 }}>
             Tự động đồng bộ mỗi 15 phút qua bộ lập lịch hoặc bấm lấy ngay về bài viết NewsUp.
-          </p>
+          </div>
         </div>
 
-        <div className="flex items-center gap-2">
+        <div style={{ display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap" }}>
           <Link to="/articles?tab=list" className="cms-btn cms-btn-secondary">
             Xem danh sách bài viết
           </Link>
@@ -239,7 +246,7 @@ export function RssSourcesPage() {
               disabled={syncingAll || sources.length === 0}
               className="cms-btn cms-btn-primary"
             >
-              <RefreshCw size={15} className={syncingAll ? "animate-spin" : ""} />
+              <RefreshCw size={15} />
               <span>{syncingAll ? "Đang lấy tin..." : "Đồng bộ tất cả nguồn"}</span>
             </button>
           )}
@@ -247,30 +254,40 @@ export function RssSourcesPage() {
       </div>
 
       {feedback && (
-        <div className={feedback.ok ? "cms-alert-ok" : "cms-alert-err"}>
-          <div className="flex items-center justify-between gap-3">
-            <span>{feedback.text}</span>
-            {feedback.ok && (
-              <Link to="/articles?tab=list" className="underline font-semibold whitespace-nowrap">
-                Mở Bài viết →
-              </Link>
-            )}
-          </div>
+        <div
+          className={feedback.ok ? "cms-alert-ok" : "cms-alert-err"}
+          style={{
+            marginBottom: 16,
+            display: "flex",
+            alignItems: "center",
+            justifyContent: "space-between",
+            gap: 12,
+            flexWrap: "wrap",
+          }}
+        >
+          <span>{feedback.text}</span>
+          {feedback.ok && (
+            <Link to="/articles?tab=list" style={{ fontWeight: 700, textDecoration: "underline", whiteSpace: "nowrap" }}>
+              Mở Bài viết →
+            </Link>
+          )}
         </div>
       )}
 
       {canAdd && (
-        <div className="cms-card p-5 space-y-4">
-          <div className="flex flex-wrap items-center justify-between gap-2">
-            <h2 className="text-sm font-bold text-[#0f172a]">Thêm nguồn RSS mới</h2>
-            <span className="text-xs text-[#64748b]">
+        <div className="cms-card" style={{ marginBottom: 18, display: "flex", flexDirection: "column", gap: 14 }}>
+          <div style={{ display: "flex", flexWrap: "wrap", alignItems: "center", justifyContent: "space-between", gap: 8 }}>
+            <h2 style={{ margin: 0, fontSize: 15.5, color: "#2f3e42" }}>Thêm nguồn RSS mới</h2>
+            <span style={{ fontSize: 12.5, color: "#59646d" }}>
               Hỗ trợ chuẩn RSS 2.0 / Atom &amp; tự chống trùng bài viết
             </span>
           </div>
 
           {presets.length > 0 && (
-            <div className="flex flex-wrap items-center gap-1.5">
-              <span className="text-xs font-medium text-[#64748b] mr-1">Gợi ý nhanh:</span>
+            <div style={{ display: "flex", flexWrap: "wrap", alignItems: "center", gap: 6 }}>
+              <span style={{ fontSize: 12.5, fontWeight: 600, color: "#59646d", marginRight: 4 }}>
+                Gợi ý nhanh ({presets.length}):
+              </span>
               {presets.map((preset) => {
                 const added = existingUrls.has(preset.feed_url.toLowerCase());
                 return (
@@ -279,11 +296,17 @@ export function RssSourcesPage() {
                     type="button"
                     disabled={added}
                     onClick={() => handleApplyPreset(preset)}
-                    className={`px-2.5 py-1 rounded-full text-xs border transition-colors ${
-                      added
-                        ? "bg-slate-100 border-slate-200 text-slate-400 cursor-not-allowed"
-                        : "bg-[#f8fafc] border-[#e2e8f0] text-[#334155] hover:border-[#32c997] hover:text-[#169c70] cursor-pointer"
-                    }`}
+                    className={`cms-btn cms-btn-sm ${added ? "cms-btn-secondary" : "cms-btn-secondary"}`}
+                    style={{
+                      borderRadius: 999,
+                      height: 27,
+                      fontSize: 12,
+                      opacity: added ? 0.55 : 1,
+                      background: added ? "#f1f3f5" : "#f8fafb",
+                      borderColor: added ? "#dce1e6" : "#cfd8df",
+                      color: added ? "#6c7781" : "#2f3e42",
+                      cursor: added ? "not-allowed" : "pointer",
+                    }}
                   >
                     {added ? `✓ ${preset.name}` : `+ ${preset.name}`}
                   </button>
@@ -292,21 +315,29 @@ export function RssSourcesPage() {
             </div>
           )}
 
-          <form onSubmit={(e) => void handleCreate(e)} className="grid grid-cols-1 md:grid-cols-12 gap-3">
-            <div className="md:col-span-3">
-              <label className="cms-label">Tên nguồn báo</label>
+          <form
+            onSubmit={(e) => void handleCreate(e)}
+            style={{
+              display: "grid",
+              gridTemplateColumns: "repeat(auto-fit, minmax(180px, 1fr))",
+              gap: 12,
+              alignItems: "end",
+            }}
+          >
+            <div>
+              <label className="cms-label">Tên nguồn báo *</label>
               <input
                 type="text"
                 className="cms-input"
-                placeholder="VD: VnExpress - Tin mới"
+                placeholder="VD: VnExpress — Thời sự"
                 value={name}
                 onChange={(e) => setName(e.target.value)}
                 required
               />
             </div>
 
-            <div className="md:col-span-4">
-              <label className="cms-label">Đường dẫn RSS / Atom</label>
+            <div>
+              <label className="cms-label">Đường dẫn RSS / Atom *</label>
               <input
                 type="url"
                 className="cms-input"
@@ -317,10 +348,10 @@ export function RssSourcesPage() {
               />
             </div>
 
-            <div className="md:col-span-2">
-              <label className="cms-label">Chuyên mục lưu vào</label>
+            <div>
+              <label className="cms-label">Chuyên mục lưu vào *</label>
               <select
-                className="cms-input"
+                className="cms-select"
                 value={categoryId}
                 onChange={(e) => setCategoryId(e.target.value)}
                 required
@@ -333,10 +364,10 @@ export function RssSourcesPage() {
               </select>
             </div>
 
-            <div className="md:col-span-2">
+            <div>
               <label className="cms-label">Trạng thái sau khi lấy</label>
               <select
-                className="cms-input"
+                className="cms-select"
                 value={defaultStatus}
                 onChange={(e) => setDefaultStatus(e.target.value as "published" | "draft")}
               >
@@ -345,8 +376,8 @@ export function RssSourcesPage() {
               </select>
             </div>
 
-            <div className="md:col-span-1">
-              <label className="cms-label">Số bài/lần</label>
+            <div>
+              <label className="cms-label">Số bài/lần (1–20)</label>
               <input
                 type="number"
                 min={1}
@@ -357,8 +388,18 @@ export function RssSourcesPage() {
               />
             </div>
 
-            <div className="md:col-span-12 flex flex-wrap items-center justify-between gap-3 pt-1">
-              <label className="inline-flex items-center gap-2 text-xs text-[#334155] cursor-pointer">
+            <div
+              style={{
+                gridColumn: "1 / -1",
+                display: "flex",
+                flexWrap: "wrap",
+                alignItems: "center",
+                justifyContent: "space-between",
+                gap: 12,
+                paddingTop: 4,
+              }}
+            >
+              <label style={{ display: "inline-flex", alignItems: "center", gap: 8, fontSize: 13, color: "#2f3e42", cursor: "pointer" }}>
                 <input
                   type="checkbox"
                   checked={fetchFullContent}
@@ -376,29 +417,29 @@ export function RssSourcesPage() {
         </div>
       )}
 
-      <div className="cms-card overflow-hidden">
-        <div className="overflow-x-auto">
+      <div className="cms-card">
+        <div className={loading && sources.length > 0 ? "cms-table-wrap cms-updating" : "cms-table-wrap"}>
           <table className="cms-table">
             <thead>
               <tr>
-                <th>Nguồn tin</th>
+                <th>Nguồn tin ({sources.length})</th>
                 <th>Chuyên mục</th>
                 <th>Cấu hình</th>
                 <th>Đã lấy</th>
                 <th>Đồng bộ gần nhất</th>
-                <th className="text-right">Thao tác</th>
+                <th style={{ textAlign: "right" }}>Thao tác</th>
               </tr>
             </thead>
             <tbody>
-              {loading ? (
+              {loading && sources.length === 0 ? (
                 <tr>
-                  <td colSpan={6} className="text-center py-8 text-[#64748b]">
+                  <td colSpan={6} style={{ textAlign: "center", padding: "28px 12px", color: "#59646d" }}>
                     Đang tải danh sách nguồn tin...
                   </td>
                 </tr>
               ) : sources.length === 0 ? (
                 <tr>
-                  <td colSpan={6} className="text-center py-8 text-[#64748b]">
+                  <td colSpan={6} style={{ textAlign: "center", padding: "28px 12px", color: "#59646d" }}>
                     Chưa có nguồn RSS nào. Hãy chọn một gợi ý nhanh ở trên để thêm.
                   </td>
                 </tr>
@@ -406,30 +447,38 @@ export function RssSourcesPage() {
                 sources.map((src) => (
                   <tr key={src.id}>
                     <td>
-                      <div className="font-semibold text-[#0f172a] flex items-center gap-1.5">
-                        <span>{src.name}</span>
-                        {src.is_active ? (
-                          <span className="cms-badge cms-badge-ok">Hoạt động</span>
-                        ) : (
-                          <span className="cms-badge cms-badge-muted">Tạm dừng</span>
-                        )}
+                      <div style={{ display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap" }}>
+                        <strong style={{ color: "#2f3e42" }}>{src.name}</strong>
+                        <span className={`cms-badge ${src.is_active ? "cms-badge-green" : "cms-badge-gray"}`}>
+                          {src.is_active ? "Hoạt động" : "Tạm dừng"}
+                        </span>
                       </div>
                       <a
                         href={src.feed_url}
                         target="_blank"
                         rel="noreferrer"
-                        className="text-xs text-[#64748b] hover:text-[#169c70] inline-flex items-center gap-1 mt-0.5 break-all"
+                        style={{
+                          display: "inline-flex",
+                          alignItems: "center",
+                          gap: 4,
+                          fontSize: 12,
+                          color: "#59646d",
+                          marginTop: 4,
+                          wordBreak: "break-all",
+                        }}
                       >
                         <span>{src.feed_url}</span>
                         <ExternalLink size={11} />
                       </a>
                     </td>
                     <td>
-                      <span className="text-sm font-medium text-[#334155]">
-                        {src.category?.name ?? `#${src.category_id}`}
+                      <span style={{ fontSize: 13.5, fontWeight: 600, color: "#2f3e42" }}>
+                        {src.category?.parent
+                          ? `${src.category.parent.name} › ${src.category.name}`
+                          : (src.category?.name ?? `#${src.category_id}`)}
                       </span>
                     </td>
-                    <td className="text-xs text-[#475569] space-y-0.5">
+                    <td style={{ fontSize: 12.5, color: "#4f5d66", lineHeight: 1.55 }}>
                       <div>
                         Trạng thái:{" "}
                         <strong>
@@ -441,38 +490,39 @@ export function RssSourcesPage() {
                         {src.fetch_full_content ? "Toàn văn" : "Tóm tắt RSS"}
                       </div>
                     </td>
-                    <td>
-                      <span className="font-bold text-[#0f172a]">{src.imported_count}</span> bài
+                    <td style={{ whiteSpace: "nowrap" }}>
+                      <strong>{src.imported_count}</strong> bài
                     </td>
-                    <td className="text-xs">
-                      <div className="text-[#475569]">
+                    <td style={{ fontSize: 12.5 }}>
+                      <div style={{ color: "#4f5d66" }}>
                         {src.last_fetched_at ? formatDateTime(src.last_fetched_at) : "Chưa chạy"}
                       </div>
                       {src.last_message && (
                         <div
-                          className={`mt-0.5 flex items-center gap-1 ${
-                            src.last_status === "error" ? "text-red-600" : "text-[#169c70]"
-                          }`}
+                          style={{
+                            marginTop: 3,
+                            display: "inline-flex",
+                            alignItems: "center",
+                            gap: 4,
+                            color: src.last_status === "error" ? "#b42828" : "#127a58",
+                          }}
                         >
                           {src.last_status !== "error" && <CheckCircle2 size={12} />}
                           <span>{src.last_message}</span>
                         </div>
                       )}
                     </td>
-                    <td className="text-right">
-                      <div className="inline-flex items-center gap-1.5">
+                    <td style={{ textAlign: "right", whiteSpace: "nowrap" }}>
+                      <div style={{ display: "inline-flex", alignItems: "center", gap: 6 }}>
                         {canFetch && (
                           <button
                             type="button"
                             onClick={() => void handleFetchOne(src)}
                             disabled={fetchingId !== null || syncingAll}
-                            className="cms-btn cms-btn-secondary text-xs py-1 px-2.5"
+                            className="cms-btn cms-btn-secondary cms-btn-sm"
                             title="Lấy bài ngay"
                           >
-                            <RefreshCw
-                              size={13}
-                              className={fetchingId === src.id ? "animate-spin" : ""}
-                            />
+                            <RefreshCw size={13} />
                             <span>{fetchingId === src.id ? "Đang lấy..." : "Lấy ngay"}</span>
                           </button>
                         )}
@@ -480,8 +530,9 @@ export function RssSourcesPage() {
                           <button
                             type="button"
                             onClick={() => void handleToggleActive(src)}
-                            className="cms-btn cms-btn-secondary text-xs py-1 px-2"
+                            className="cms-btn cms-btn-secondary cms-btn-sm"
                             title={src.is_active ? "Tạm dừng tự động" : "Kích hoạt tự động"}
+                            aria-label={src.is_active ? `Tạm dừng ${src.name}` : `Kích hoạt ${src.name}`}
                           >
                             <Power size={13} />
                           </button>
@@ -490,8 +541,9 @@ export function RssSourcesPage() {
                           <button
                             type="button"
                             onClick={() => void handleDelete(src)}
-                            className="cms-btn cms-btn-secondary text-xs py-1 px-2 text-red-600 hover:bg-red-50"
+                            className="cms-btn cms-btn-danger cms-btn-sm"
                             title="Xóa nguồn RSS"
+                            aria-label={`Xóa nguồn RSS ${src.name}`}
                           >
                             <Trash2 size={13} />
                           </button>

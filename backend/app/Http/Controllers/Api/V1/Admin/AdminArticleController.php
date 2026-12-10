@@ -808,12 +808,12 @@ class AdminArticleController extends Controller
         }
 
         $validator = Validator::make($request->all(), [
-            'file' => ['nullable', 'image', 'mimes:jpg,jpeg,png,webp,gif', 'max:5120'],
+            'file' => ['nullable', 'image', 'mimes:jpg,jpeg,png,webp,gif,avif,bmp,jfif', 'max:15360'],
             'thumbnail_url' => ['nullable', 'string', 'max:500'],
         ], [
             'file.image' => 'Tệp tải lên phải là hình ảnh.',
-            'file.mimes' => 'Chỉ hỗ trợ ảnh jpg, jpeg, png, webp hoặc gif.',
-            'file.max' => 'Kích thước ảnh tối đa 5MB.',
+            'file.mimes' => 'Chỉ hỗ trợ ảnh jpg, jpeg, png, webp, gif, avif, bmp hoặc jfif.',
+            'file.max' => 'Kích thước ảnh tối đa 15MB.',
         ]);
 
         if ($validator->fails()) {
@@ -1262,11 +1262,11 @@ class AdminArticleController extends Controller
     public function upload(Request $request): JsonResponse
     {
         $validator = Validator::make($request->all(), [
-            'file' => ['required', 'image', 'mimes:jpg,jpeg,png,webp,gif', 'max:15360'],
+            'file' => ['required', 'image', 'mimes:jpg,jpeg,png,webp,gif,avif,bmp,jfif', 'max:15360'],
         ], [
             'file.required' => 'Vui lòng chọn tệp ảnh.',
             'file.image' => 'Tệp tải lên phải là hình ảnh.',
-            'file.mimes' => 'Chỉ hỗ trợ ảnh jpg, jpeg, png, webp hoặc gif.',
+            'file.mimes' => 'Chỉ hỗ trợ ảnh jpg, jpeg, png, webp, gif, avif, bmp hoặc jfif.',
             'file.max' => 'Kích thước ảnh tối đa 15MB.',
         ]);
 

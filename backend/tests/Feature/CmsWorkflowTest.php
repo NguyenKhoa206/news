@@ -33,16 +33,26 @@ class CmsWorkflowTest extends TestCase
 
         $imgUrl = $uploadRes->json('url');
 
+        $richHtml = '<figure style="margin:16px auto;max-width:100%;text-align:center;"><img src="'
+            .$imgUrl
+            .'" alt="Ảnh minh họa" referrerpolicy="no-referrer" data-custom-size="1" style="width:480px;max-width:100%;height:auto;" /><figcaption>Chú thích ảnh</figcaption></figure><p>Nội dung chi tiết bài mới</p>';
+
         $createRes = $this->withToken($authorToken)->postJson('/api/v1/admin/articles', [
             'category_id' => 2,
             'title' => 'Tin mới viết thật',
             'summary' => 'Mô tả ngắn',
-            'content' => '<p>Nội dung chi tiết bài mới</p>',
+            'content' => $richHtml,
             'thumbnail_url' => $imgUrl,
             'video_url' => 'https://www.youtube.com/watch?v=rsCD_XoMLQE',
             'tags' => ['Chuyện lạ', 'Đời sống'],
         ])->assertCreated()
-            ->assertJsonPath('article.status', 'draft');
+            ->assertJsonPath('article.status', 'draft')
+            ->assertJsonPath('article.thumbnail_url', $imgUrl);
+
+        $savedContent = (string) $createRes->json('article.content');
+        $this->assertStringContainsString($imgUrl, $savedContent);
+        $this->assertStringContainsString('data-custom-size="1"', $savedContent);
+        $this->assertStringContainsString('Chú thích ảnh', $savedContent);
 
         $articleId = $createRes->json('article.id');
 

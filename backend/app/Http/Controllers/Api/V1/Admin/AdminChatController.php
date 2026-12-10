@@ -158,7 +158,7 @@ class AdminChatController extends Controller
 
         AdminLog::record(
             $user,
-            'comments',
+            'chats',
             'reply',
             SupportConversation::class,
             $conversation->id,
@@ -204,7 +204,7 @@ class AdminChatController extends Controller
 
         AdminLog::record(
             $request->user(),
-            'comments',
+            'chats',
             'update',
             SupportConversation::class,
             $conversation->id,
@@ -231,7 +231,7 @@ class AdminChatController extends Controller
 
         AdminLog::record(
             $request->user(),
-            'comments',
+            'chats',
             'delete',
             SupportConversation::class,
             $id,

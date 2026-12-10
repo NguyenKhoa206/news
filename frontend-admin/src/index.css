@@ -821,7 +821,6 @@ a {
 .cms-rte-body .fig-picture {
   display: block !important;
   position: static !important;
-  width: auto !important;
   max-width: 100% !important;
   height: auto !important;
   padding-bottom: 0 !important;
@@ -830,15 +829,23 @@ a {
   overflow: hidden;
 }
 
+.cms-rte-body figure:not([style*="width"]),
+.cms-rte-body .fig-picture {
+  width: auto !important;
+}
+
 .cms-rte-body img {
   position: static !important;
   max-width: 100% !important;
-  width: auto !important;
   height: auto !important;
   max-height: none !important;
   display: block !important;
   margin: 8px auto;
   cursor: pointer;
+}
+
+.cms-rte-body img:not([data-custom-size="1"]) {
+  width: auto !important;
 }
 
 .cms-rte-body img[data-custom-size="1"] {

@@ -7,11 +7,14 @@ import { PaginationBar } from "../components/PaginationBar";
 
 const MODULE_LABELS: Record<string, string> = {
   articles: "Bài viết",
+  rss: "Nguồn tin RSS",
   categories: "Chuyên mục",
   tags: "Thẻ bài viết",
   comments: "Bình luận",
+  chats: "Tin nhắn hỗ trợ",
   banners: "Banner quảng cáo",
   newsletter: "Bản tin Newsletter",
+  settings: "Cài đặt & Giao diện",
   roles: "Vai trò & Phân quyền",
   admins: "Quản trị viên",
   members: "Độc giả",
@@ -25,6 +28,8 @@ const ACTION_LABELS: Record<string, { label: string; cls: string }> = {
   publish: { label: "Xuất bản / Ẩn", cls: "cms-badge-amber" },
   moderate: { label: "Duyệt bình luận", cls: "cms-badge-amber" },
   reply: { label: "Trả lời", cls: "cms-badge-green" },
+  fetch: { label: "Đồng bộ RSS", cls: "cms-badge-green" },
+  fetch_all: { label: "Đồng bộ tất cả RSS", cls: "cms-badge-green" },
 };
 
 const FIELD_LABELS: Record<string, string> = {

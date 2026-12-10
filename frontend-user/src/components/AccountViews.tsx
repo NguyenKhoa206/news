@@ -684,7 +684,7 @@ export function AccountRegisterForm() {
               required
               value={phone}
               onChange={(e) => setPhone(e.target.value.replace(/\D/g, "").slice(0, 10))}
-              placeholder="Số điện thoại (10 số)*"
+              placeholder="Số điện thoại*"
               className="newsup-input h-[40px] px-[20px]"
             />
           </fieldset>

@@ -281,7 +281,14 @@ export function CategoriesPage() {
                 <label className="cms-label">Chuyên mục cha</label>
                 <select
                   value={form.parent_id}
-                  onChange={(e) => setForm({ ...form, parent_id: e.target.value })}
+                  onChange={(e) => {
+                    const nextParent = e.target.value;
+                    setForm({
+                      ...form,
+                      parent_id: nextParent,
+                      show_on_home: nextParent ? false : form.show_on_home,
+                    });
+                  }}
                   className="cms-select"
                 >
                   <option value="">Không (Chuyên mục cấp 1)</option>
@@ -314,13 +321,14 @@ export function CategoriesPage() {
                   />
                   <span>Hiện trên Menu</span>
                 </label>
-                <label style={{ display: "flex", alignItems: "center", gap: 6 }}>
+                <label style={{ display: "flex", alignItems: "center", gap: 6, opacity: form.parent_id ? 0.55 : 1 }}>
                   <input
                     type="checkbox"
-                    checked={form.show_on_home}
+                    disabled={Boolean(form.parent_id)}
+                    checked={form.parent_id ? false : form.show_on_home}
                     onChange={(e) => setForm({ ...form, show_on_home: e.target.checked })}
                   />
-                  <span>Hiện khối Trang chủ</span>
+                  <span>Hiện khối Trang chủ (chỉ chuyên mục cấp 1)</span>
                 </label>
                 <label style={{ display: "flex", alignItems: "center", gap: 6 }}>
                   <input
