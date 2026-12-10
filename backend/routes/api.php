@@ -22,6 +22,7 @@ use Illuminate\Support\Facades\Route;
 Route::prefix('v1')->group(function () {
     // Public News Portal endpoints
     Route::get('/home', [PublicPortalController::class, 'home']);
+    Route::get('/latest', [PublicPortalController::class, 'latest']);
     Route::get('/sidebar', [PublicPortalController::class, 'sidebar']);
     Route::get('/categories', [PublicPortalController::class, 'categories']);
     Route::get('/categories/{slug}', [PublicPortalController::class, 'category']);

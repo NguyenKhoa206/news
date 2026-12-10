@@ -84,6 +84,9 @@ export function SiteHeader({ menuCategories }: SiteHeaderProps) {
             <Link href="/" className="topbar-mn">
               Trang chủ
             </Link>
+            <Link href="/tin-moi" className="topbar-mn">
+              Tin mới nhất
+            </Link>
             <Link href="/tin-tuc" className="topbar-mn">
               Tin tức
             </Link>

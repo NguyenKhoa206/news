@@ -125,6 +125,11 @@ export function UsersPage() {
       setFeedback({ ok: false, text: "Vui lòng chọn duy nhất 1 vai trò cho tài khoản quản trị." });
       return;
     }
+    const cleanPhone = form.phone.trim();
+    if (cleanPhone !== "" && !/^0[0-9]{9}$/.test(cleanPhone)) {
+      setFeedback({ ok: false, text: "Số điện thoại không hợp lệ (cần đúng 10 chữ số và bắt đầu bằng số 0)." });
+      return;
+    }
 
     setSubmitting(true);
     setFeedback(null);
@@ -133,7 +138,7 @@ export function UsersPage() {
         const payload: Record<string, unknown> = {
           role_id: form.role_id,
           display_name: form.display_name,
-          phone: form.phone || null,
+          phone: cleanPhone || null,
           bio: form.bio || null,
           status: form.status,
         };
@@ -156,7 +161,7 @@ export function UsersPage() {
             username: form.username,
             email: form.email,
             display_name: form.display_name,
-            phone: form.phone || null,
+            phone: cleanPhone || null,
             bio: form.bio || null,
             status: form.status,
             password: form.password,
@@ -406,11 +411,15 @@ export function UsersPage() {
                   />
                 </div>
                 <div>
-                  <label className="cms-label">Số điện thoại</label>
+                  <label className="cms-label">Số điện thoại (10 số)</label>
                   <input
-                    type="text"
+                    type="tel"
+                    inputMode="numeric"
+                    maxLength={10}
+                    pattern="0[0-9]{9}"
+                    placeholder="VD: 0987654321"
                     value={form.phone}
-                    onChange={(e) => setForm({ ...form, phone: e.target.value })}
+                    onChange={(e) => setForm({ ...form, phone: e.target.value.replace(/\D/g, "").slice(0, 10) })}
                     className="cms-input"
                   />
                 </div>

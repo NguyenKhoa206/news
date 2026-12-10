@@ -6,6 +6,7 @@ use App\Http\Controllers\Controller;
 use App\Models\Admin;
 use App\Models\AdminLog;
 use App\Models\Permission;
+use App\Support\ContentHelper;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -58,10 +59,11 @@ class AdminUserController extends Controller
             'display_name' => ['required_without:full_name', 'string', 'min:2', 'max:120'],
             'full_name' => ['required_without:display_name', 'string', 'min:2', 'max:120'],
             'depart_id' => ['nullable', 'integer', 'exists:departments,id'],
-            'phone' => ['nullable', 'string', 'max:30'],
+            'phone' => ['nullable', 'string', 'max:20', 'regex:'.ContentHelper::PHONE_REGEX],
             'bio' => ['nullable', 'string', 'max:500'],
             'status' => ['nullable', 'in:active,locked,pending'],
         ], [
+            'phone.regex' => ContentHelper::PHONE_ERROR,
             'role_ids.size' => 'Mỗi tài khoản quản trị chỉ được chọn duy nhất 1 vai trò.',
             'role_id.required_without' => 'Vui lòng chọn 1 vai trò cho tài khoản quản trị.',
         ]);
@@ -86,7 +88,7 @@ class AdminUserController extends Controller
                 'password_hash' => Hash::make($data['password']),
                 'display_name' => $displayName,
                 'depart_id' => $data['depart_id'] ?? null,
-                'phone' => $data['phone'] ?? null,
+                'phone' => ContentHelper::normalizePhone($data['phone'] ?? null),
                 'bio' => $data['bio'] ?? null,
                 'status' => $data['status'] ?? 'active',
             ]);
@@ -133,11 +135,12 @@ class AdminUserController extends Controller
             'display_name' => ['sometimes', 'required', 'string', 'min:2', 'max:120'],
             'full_name' => ['sometimes', 'required', 'string', 'min:2', 'max:120'],
             'depart_id' => ['nullable', 'integer', 'exists:departments,id'],
-            'phone' => ['nullable', 'string', 'max:30'],
+            'phone' => ['nullable', 'string', 'max:20', 'regex:'.ContentHelper::PHONE_REGEX],
             'bio' => ['nullable', 'string', 'max:500'],
             'status' => ['sometimes', 'required', 'in:active,locked,pending'],
             'password' => ['nullable', 'string', 'min:6', 'max:100'],
         ], [
+            'phone.regex' => ContentHelper::PHONE_ERROR,
             'role_ids.size' => 'Mỗi tài khoản quản trị chỉ được chọn duy nhất 1 vai trò.',
         ]);
 
@@ -193,7 +196,9 @@ class AdminUserController extends Controller
             $fields = [];
             foreach (['depart_id', 'phone', 'bio', 'status'] as $field) {
                 if (array_key_exists($field, $data)) {
-                    $fields[$field] = $data[$field];
+                    $fields[$field] = $field === 'phone'
+                        ? ContentHelper::normalizePhone($data[$field])
+                        : $data[$field];
                 }
             }
             if (array_key_exists('email', $data)) {

@@ -603,9 +603,19 @@ class AuthAndRbacTest extends TestCase
         $meRes = $this->withToken($token)->getJson('/api/v1/auth/me')->assertOk();
         $this->assertNotEmpty($meRes->json('user.created_at'));
 
-        // Rejects invalid phone format
-        $this->withToken($token)->patchJson('/api/v1/auth/me', [
-            'phone' => '123',
+        // Rejects invalid phone formats (not 10 digits or not starting with 0)
+        foreach (['123', '098765432', '09876543210', '1234567890'] as $badPhone) {
+            $this->withToken($token)->patchJson('/api/v1/auth/me', [
+                'phone' => $badPhone,
+            ])->assertStatus(422);
+        }
+
+        // Rejects invalid 9-digit / 11-digit phone on registration
+        $this->postJson('/api/v1/auth/register', [
+            'full_name' => 'Độc giả Test Phone',
+            'email' => 'badphone@newsup.local',
+            'password' => 'Reader@2026',
+            'phone' => '098765432',
         ])->assertStatus(422);
 
         // Saves valid phone, gender, and bio

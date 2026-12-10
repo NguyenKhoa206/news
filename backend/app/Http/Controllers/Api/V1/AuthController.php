@@ -7,6 +7,7 @@ use App\Http\Middleware\AttachCookieBearerToken;
 use App\Models\Admin;
 use App\Models\AdminLog;
 use App\Models\Member;
+use App\Support\ContentHelper;
 use App\Support\RecaptchaVerifier;
 use Carbon\Carbon;
 use Illuminate\Http\JsonResponse;
@@ -31,7 +32,7 @@ class AuthController extends Controller
             'full_name' => ['nullable', 'string', 'min:2', 'max:120'],
             'email' => ['required', 'email', 'max:150', 'unique:members,email'],
             'password' => ['required', 'string', 'min:6', 'max:100'],
-            'phone' => ['nullable', 'string', 'max:30'],
+            'phone' => ['nullable', 'string', 'max:20', 'regex:'.ContentHelper::PHONE_REGEX],
             'gender' => ['nullable', 'in:male,female,other'],
         ], [
             'email.required' => 'Vui lòng nhập email.',
@@ -39,6 +40,7 @@ class AuthController extends Controller
             'email.unique' => 'Email này đã được đăng ký.',
             'password.required' => 'Vui lòng nhập mật khẩu.',
             'password.min' => 'Mật khẩu tối thiểu 6 ký tự.',
+            'phone.regex' => ContentHelper::PHONE_ERROR,
         ]);
 
         if ($validator->fails()) {
@@ -477,14 +479,14 @@ class AuthController extends Controller
             'email' => ['nullable', 'email:rfc', 'max:190'],
             'avatar_url' => ['nullable', 'string', 'max:500'],
             'avatar' => ['nullable', 'string', 'max:500'],
-            'phone' => ['nullable', 'string', 'max:20', 'regex:/^$|^[0-9]{9,15}$/'],
+            'phone' => ['nullable', 'string', 'max:20', 'regex:'.ContentHelper::PHONE_REGEX],
             'gender' => ['nullable', 'in:male,female,other'],
             'bio' => ['nullable', 'string', 'max:500'],
             'current_password' => ['nullable', 'string'],
             'new_password' => ['nullable', 'string', 'min:6', 'max:100'],
             'new_password_confirmation' => ['nullable', 'string', 'same:new_password'],
         ], [
-            'phone.regex' => 'Số điện thoại không hợp lệ (cần 9–15 chữ số).',
+            'phone.regex' => ContentHelper::PHONE_ERROR,
             'new_password_confirmation.same' => 'Xác nhận mật khẩu mới không khớp.',
         ]);
 

@@ -5,6 +5,7 @@ namespace App\Http\Controllers\Api\V1\Admin;
 use App\Http\Controllers\Controller;
 use App\Models\AdminLog;
 use App\Models\Member;
+use App\Support\ContentHelper;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -44,12 +45,13 @@ class AdminMemberController extends Controller
 
         $validator = Validator::make($request->all(), [
             'full_name' => ['sometimes', 'required', 'string', 'min:2', 'max:120'],
-            'phone' => ['nullable', 'string', 'max:30'],
+            'phone' => ['nullable', 'string', 'max:20', 'regex:'.ContentHelper::PHONE_REGEX],
             'gender' => ['nullable', 'in:male,female,other'],
             'bio' => ['nullable', 'string', 'max:500'],
             'status' => ['sometimes', 'required', 'in:active,locked,pending'],
             'password' => ['nullable', 'string', 'min:6', 'max:100'],
         ], [
+            'phone.regex' => ContentHelper::PHONE_ERROR,
             'password.min' => 'Mật khẩu mới phải có ít nhất 6 ký tự.',
         ]);
 
@@ -64,7 +66,9 @@ class AdminMemberController extends Controller
         $fields = [];
         foreach (['phone', 'gender', 'bio', 'status'] as $field) {
             if (array_key_exists($field, $data)) {
-                $fields[$field] = $data[$field];
+                $fields[$field] = $field === 'phone'
+                    ? ContentHelper::normalizePhone($data[$field])
+                    : $data[$field];
             }
         }
         if (array_key_exists('full_name', $data)) {

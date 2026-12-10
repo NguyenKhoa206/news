@@ -22,7 +22,13 @@ interface HomeSectionsProps {
   sidebarBanners: Banner[];
 }
 
-function GridFourSection({ section }: { section: HomeSectionBlock }) {
+function GridFourSection({
+  section,
+  maxItems = 4,
+}: {
+  section: HomeSectionBlock;
+  maxItems?: number;
+}) {
   return (
     <section className="mb-[40px]">
       <div className="newsup-container">
@@ -36,7 +42,7 @@ function GridFourSection({ section }: { section: HomeSectionBlock }) {
           </Link>
         </div>
         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-[24px]">
-          {section.articles.slice(0, 4).map((art) => (
+          {section.articles.slice(0, maxItems).map((art) => (
             <article
               key={art.id}
               className="blog-full rounded-2xl overflow-hidden bg-white border border-[#e2e8f0] hover:shadow-lg hover:-translate-y-0.5 flex flex-col"
@@ -183,6 +189,17 @@ export function HomeSections({
 
   return (
     <>
+      {latestArticles.length > 0 && (
+        <GridFourSection
+          section={{
+            id: 0,
+            name: "Tin mới nhất",
+            slug: "tin-moi",
+            articles: latestArticles,
+          }}
+          maxItems={8}
+        />
+      )}
       {strangeSec && <GridFourSection section={strangeSec} />}
       {powerSec && <AsymmetricSection section={powerSec} />}
       {travelSec && <AsymmetricSection section={travelSec} />}
@@ -293,7 +310,7 @@ export function HomeSections({
                 leftLabel="ĐỌC NHIỀU"
                 rightLabel="MỚI NHẤT"
                 leftArticles={mostViewedArticles}
-                rightArticles={latestArticles}
+                rightArticles={latestArticles.slice(0, 6)}
               />
               <AdGridWidget banners={sidebarBanners} />
             </div>

@@ -91,14 +91,16 @@ export async function fetchServerJson<T>(
       revalidate === false
         ? {
             cache: "no-store",
-            headers: { Accept: "application/json" },
+            headers: { Accept: "application/json", Connection: "close" },
+            signal: AbortSignal.timeout(8000),
           }
         : {
             next: {
               revalidate,
               tags: tags && tags.length > 0 ? tags : ["portal"],
             },
-            headers: { Accept: "application/json" },
+            headers: { Accept: "application/json", Connection: "close" },
+            signal: AbortSignal.timeout(8000),
           };
 
     const res = await fetch(`${serverApiBase()}/api/v1${path}`, fetchInit);

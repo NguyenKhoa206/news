@@ -8,6 +8,16 @@ use Illuminate\Support\Str;
 
 class ContentHelper
 {
+    public const PHONE_REGEX = '/^$|^0[0-9]{9}$/';
+    public const PHONE_ERROR = 'Số điện thoại không hợp lệ (cần đúng 10 chữ số và bắt đầu bằng số 0).';
+
+    public static function normalizePhone(mixed $value): ?string
+    {
+        $trimmed = is_string($value) ? trim($value) : '';
+
+        return $trimmed === '' ? null : $trimmed;
+    }
+
     public static function uniqueSlug(string $table, string $input, ?int $ignoreId = null): string
     {
         $base = Str::slug(trim($input), '-', 'vi');

@@ -97,7 +97,8 @@ class PublicPortalController extends Controller
             $latestArticles = Article::published()
                 ->cardSelect()
                 ->orderByDesc('published_at')
-                ->limit(6)
+                ->orderByDesc('id')
+                ->limit(8)
                 ->get();
 
             $banners = Banner::activeAt($now)->get();
@@ -118,6 +119,28 @@ class PublicPortalController extends Controller
         });
 
         return response()->json($payload);
+    }
+
+    public function latest(Request $request): JsonResponse
+    {
+        $page = max((int) $request->integer('page', 1), 1);
+        $perPage = min(max((int) $request->integer('per_page', 12), 1), 24);
+
+        $data = PortalCache::remember("latest:p{$page}:pp{$perPage}", 300, function () use ($perPage) {
+            $articles = Article::published()
+                ->cardSelect()
+                ->orderByDesc('published_at')
+                ->orderByDesc('id')
+                ->paginate($perPage);
+
+            return [
+                'articles' => $articles,
+            ];
+        });
+
+        $data['sidebar'] = $this->buildSubpageSidebarPayload();
+
+        return response()->json($data);
     }
 
     public function sidebar(): JsonResponse
@@ -646,7 +669,8 @@ class PublicPortalController extends Controller
             $latestArticles = Article::published()
                 ->cardSelect()
                 ->orderByDesc('published_at')
-                ->limit(6)
+                ->orderByDesc('id')
+                ->limit(8)
                 ->get();
 
             $latestVideoArticle = Article::published()

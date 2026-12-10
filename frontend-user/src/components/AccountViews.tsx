@@ -556,6 +556,11 @@ export function AccountRegisterForm() {
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setError("");
+    const cleanPhone = phone.trim();
+    if (!/^0[0-9]{9}$/.test(cleanPhone)) {
+      setError("Số điện thoại không hợp lệ (cần đúng 10 chữ số và bắt đầu bằng số 0).");
+      return;
+    }
     if (recaptchaSiteKey && !recaptchaToken) {
       setError("Vui lòng xác nhận tôi không phải người máy.");
       return;
@@ -570,7 +575,7 @@ export function AccountRegisterForm() {
           full_name: `${lastName.trim()} ${firstName.trim()}`.trim(),
           email: email.trim(),
           password,
-          phone: phone.trim(),
+          phone: cleanPhone,
           ...(recaptchaSiteKey ? { recaptcha_token: recaptchaToken } : {}),
         }),
       });
@@ -674,10 +679,12 @@ export function AccountRegisterForm() {
               id="phone"
               type="tel"
               inputMode="numeric"
+              maxLength={10}
+              pattern="0[0-9]{9}"
               required
               value={phone}
-              onChange={(e) => setPhone(e.target.value.replace(/\D/g, ""))}
-              placeholder="Điện thoại*"
+              onChange={(e) => setPhone(e.target.value.replace(/\D/g, "").slice(0, 10))}
+              placeholder="Số điện thoại (10 số)*"
               className="newsup-input h-[40px] px-[20px]"
             />
           </fieldset>
@@ -842,8 +849,8 @@ function ProfileEditorForm({
       setFeedback({ ok: false, text: "Địa chỉ email không hợp lệ." });
       return;
     }
-    if (cleanPhone !== "" && !/^[0-9]{9,15}$/.test(cleanPhone)) {
-      setFeedback({ ok: false, text: "Số điện thoại không hợp lệ (cần 9–15 chữ số)." });
+    if (cleanPhone !== "" && !/^0[0-9]{9}$/.test(cleanPhone)) {
+      setFeedback({ ok: false, text: "Số điện thoại không hợp lệ (cần đúng 10 chữ số và bắt đầu bằng số 0)." });
       return;
     }
 
@@ -1118,9 +1125,11 @@ function ProfileEditorForm({
                       id="acc-phone"
                       type="tel"
                       inputMode="numeric"
-                      maxLength={15}
+                      maxLength={10}
+                      pattern="0[0-9]{9}"
+                      placeholder="VD: 0987654321"
                       value={phone}
-                      onChange={(e) => setPhone(e.target.value.replace(/\D/g, ""))}
+                      onChange={(e) => setPhone(e.target.value.replace(/\D/g, "").slice(0, 10))}
                       className="newsup-input h-[40px] px-[14px]"
                     />
                   </fieldset>
