@@ -3,6 +3,7 @@
 import React, { useState } from "react";
 import Link from "next/link";
 import { useSiteSettings } from "@/lib/settings-context";
+import { useCookieConsent } from "@/components/CookieConsent";
 import type { Category } from "@/lib/types";
 
 interface SiteFooterProps {
@@ -70,6 +71,7 @@ function parseFooterColumns(raw?: string | null): FooterColumnConfig[] {
 export function SiteFooter({ menuCategories }: SiteFooterProps) {
   const [openCol, setOpenCol] = useState<number | null>(null);
   const settings = useSiteSettings();
+  const { openSettingsModal } = useCookieConsent();
 
   const defaultColLinks = [
     { label: "Trang chủ", href: "/" },
@@ -87,21 +89,38 @@ export function SiteFooter({ menuCategories }: SiteFooterProps) {
   const contactPhone = (settings.contact_phone || "").trim();
 
   return (
-    <footer className="bg-[#ffffff] w-full mt-[30px]">
+    <footer className="bg-[#0f172a] text-[#cbd5e1] w-full mt-[48px] border-t-4 border-[#32c997]">
       <div className="newsup-container">
-        <div className="border-t-[2px] border-[#ebebea] pt-[0px] pb-[30px]">
-          <div className="grid grid-cols-1 sm:grid-cols-3 lg:grid-cols-6 gap-x-[30px]">
+        <div className="pt-[34px] pb-[22px] border-b border-white/10 flex flex-wrap items-center justify-between gap-4">
+          <div className="flex items-center gap-3">
+            <span className="inline-flex items-center px-3 py-1 rounded-lg bg-[#32c997] text-white font-extrabold text-[15px] tracking-tight">
+              NEWSUP
+            </span>
+            <span className="text-[13.5px] text-slate-400">
+              Cổng thông tin tin tức tổng hợp hiện đại, chính xác và cập nhật liên tục.
+            </span>
+          </div>
+          {showContact && (contactPhone || contactEmail) && (
+            <div className="text-[13px] text-slate-300 flex flex-wrap items-center gap-3">
+              {contactPhone && <span>Hotline: <strong className="text-white">{contactPhone}</strong></span>}
+              {contactEmail && <span>Email: <strong className="text-white">{contactEmail}</strong></span>}
+            </div>
+          )}
+        </div>
+
+        <div className="pb-[34px]">
+          <div className="grid grid-cols-1 sm:grid-cols-3 lg:grid-cols-6 gap-x-[28px]">
             {columns.map((col, idx) => {
               const isOpen = openCol === idx;
               const colLinks = col.links && col.links.length > 0 ? col.links : defaultColLinks;
               return (
                 <div key={`${col.title}-${idx}`}>
                   <h4
-                    className="m-0 pt-[30px] mb-[15px] text-[18px] font-bold text-[#2f3e42] leading-normal flex items-center justify-between sm:block cursor-pointer sm:cursor-default"
+                    className="m-0 pt-[26px] mb-[12px] text-[15px] font-bold text-white uppercase tracking-wide flex items-center justify-between sm:block cursor-pointer sm:cursor-default"
                     onClick={() => setOpenCol(isOpen ? null : idx)}
                   >
-                    <span className="text-[#0c0c0c] font-bold">{col.title}</span>
-                    <span className="sm:hidden text-[14px] text-[#0c0c0c] font-normal">
+                    <span>{col.title}</span>
+                    <span className="sm:hidden text-[14px] text-slate-300 font-normal">
                       {isOpen ? "−" : "+"}
                     </span>
                   </h4>
@@ -109,10 +128,10 @@ export function SiteFooter({ menuCategories }: SiteFooterProps) {
                     className={`m-0 p-0 list-none ${isOpen ? "block" : "hidden sm:block"}`}
                   >
                     {colLinks.map((lnk, linkIdx) => (
-                      <li key={`${lnk.href}-${linkIdx}`} className="leading-[32px] m-0">
+                      <li key={`${lnk.href}-${linkIdx}`} className="leading-[30px] m-0">
                         <Link
                           href={lnk.href}
-                          className="text-[16px] text-[#a9acb0] hover:text-[#32c997] font-normal"
+                          className="text-[14px] text-slate-400 hover:text-[#32c997] font-normal transition-colors"
                         >
                           {lnk.label}
                         </Link>
@@ -127,25 +146,29 @@ export function SiteFooter({ menuCategories }: SiteFooterProps) {
       </div>
 
       {/* Bottom copyright bar */}
-      <div className="border-t border-[#e8ecf0] py-[5px] leading-[40px] text-[14px]">
-        <div className="newsup-container flex flex-wrap items-center justify-between text-center sm:text-left gap-x-4">
-          <div className="w-full sm:w-auto text-[#0c0c0c]">
+      <div className="bg-[#090e1a] border-t border-white/10 py-[12px] text-[13px]">
+        <div className="newsup-container flex flex-wrap items-center justify-between text-center sm:text-left gap-x-4 gap-y-1">
+          <div className="w-full sm:w-auto text-slate-400">
             © Bản quyền thuộc về{" "}
-            <Link href="/" className="text-[#32c997] hover:text-[#333333]">
+            <Link href="/" className="text-[#32c997] hover:text-white font-semibold">
               {copyrightOwner}
             </Link>{" "}
             | Cung cấp bởi{" "}
-            <Link href="/" className="text-[#32c997] hover:text-[#333333]">
+            <Link href="/" className="text-[#32c997] hover:text-white font-semibold">
               {providerName}
             </Link>
           </div>
-          {showContact && (contactPhone || contactEmail) && (
-            <div className="w-full sm:w-auto text-[#0c0c0c] text-[13px]">
-              {contactPhone && <span>Hotline: {contactPhone}</span>}
-              {contactPhone && contactEmail && <span className="mx-2">|</span>}
-              {contactEmail && <span>Email: {contactEmail}</span>}
-            </div>
-          )}
+          <div className="w-full sm:w-auto text-slate-500 text-[12.5px] flex flex-wrap items-center justify-center sm:justify-end gap-3">
+            <button
+              type="button"
+              onClick={openSettingsModal}
+              className="bg-transparent border-0 p-0 text-slate-400 hover:text-[#32c997] text-[12.5px] underline underline-offset-2 cursor-pointer transition-colors"
+            >
+              Cài đặt Cookie
+            </button>
+            <span aria-hidden="true" className="text-slate-700">|</span>
+            <span>NewsUp Editorial Portal</span>
+          </div>
         </div>
       </div>
     </footer>

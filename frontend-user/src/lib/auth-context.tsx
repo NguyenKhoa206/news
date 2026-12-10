@@ -3,6 +3,7 @@
 import React, { createContext, useCallback, useContext, useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { clientApi } from "./api";
+import { readCookie, removeCookie, USER_HINT_COOKIE, writeCookie } from "./cookies";
 import type { User } from "./types";
 
 interface AuthContextValue {
@@ -44,7 +45,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   const redirectToLogin = useCallback(() => {
     if (typeof window === "undefined") return;
     const p = window.location.pathname;
-    if (p !== "/account/login" && p !== "/account/register") {
+    if (p !== "/account/login" && p !== "/account/register" && p !== "/account/forgot-password") {
       router.replace("/account/login");
     }
   }, [router]);
@@ -58,15 +59,31 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       // Bỏ qua nếu localStorage không khả dụng
     }
 
-    const syncFromCookie = async () => {
+    const syncFromCookie = async (force = false) => {
+      // Skip /auth/me for anonymous visitors when no session hint cookie exists
+      if (!force && readCookie(USER_HINT_COOKIE) !== "1") {
+        const wasLoggedIn = userRef.current !== null;
+        if (active) {
+          setExpiresAt(null);
+          setUser(null);
+          if (wasLoggedIn) {
+            redirectToLogin();
+          }
+          setLoading(false);
+        }
+        return;
+      }
+
       try {
         lastCheckAtRef.current = Date.now();
         const res = await clientApi<{ user: User; expires_at?: string | null }>("/auth/me");
         if (active) {
+          writeCookie(USER_HINT_COOKIE, "1", 86400);
           setExpiresAt(res.expires_at ?? null);
           setUser(res.user);
         }
       } catch {
+        removeCookie(USER_HINT_COOKIE);
         const wasLoggedIn = userRef.current !== null;
         if (active) {
           setExpiresAt(null);
@@ -80,14 +97,15 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       }
     };
 
-    Promise.resolve().then(() => void syncFromCookie());
+    const isProtectedAccountPage = window.location.pathname === "/account";
+    Promise.resolve().then(() => void syncFromCookie(isProtectedAccountPage));
 
     let channel: BroadcastChannel | null = null;
     if (typeof BroadcastChannel !== "undefined") {
       try {
         channel = new BroadcastChannel(AUTH_CHANNEL);
         channel.onmessage = () => {
-          void syncFromCookie();
+          void syncFromCookie(false);
         };
       } catch {
         channel = null;
@@ -102,6 +120,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
 
   useEffect(() => {
     const onUnauthorized = () => {
+      removeCookie(USER_HINT_COOKIE);
       if (!userRef.current) return;
       setExpiresAt(null);
       setUser(null);
@@ -164,6 +183,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   }, [user, expiresAt, redirectToLogin]);
 
   const setSession = (nextUser: User, nextExpiresAt?: string | null) => {
+    writeCookie(USER_HINT_COOKIE, "1", 86400);
     setExpiresAt(nextExpiresAt ?? null);
     setUser(nextUser);
     broadcastAuthChange();
@@ -171,6 +191,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
 
   const logout = async () => {
     await clientApi("/auth/logout", { method: "POST" }).catch(() => undefined);
+    removeCookie(USER_HINT_COOKIE);
     setExpiresAt(null);
     setUser(null);
     broadcastAuthChange();
@@ -180,10 +201,12 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     try {
       lastCheckAtRef.current = Date.now();
       const res = await clientApi<{ user: User; expires_at?: string | null }>("/auth/me");
+      writeCookie(USER_HINT_COOKIE, "1", 86400);
       setExpiresAt(res.expires_at ?? null);
       setUser(res.user);
       broadcastAuthChange();
     } catch {
+      removeCookie(USER_HINT_COOKIE);
       const wasLoggedIn = userRef.current !== null;
       setExpiresAt(null);
       setUser(null);

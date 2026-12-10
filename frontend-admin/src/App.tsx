@@ -16,6 +16,7 @@ import { UsersPage } from "./pages/UsersPage";
 import { RolesPage } from "./pages/RolesPage";
 import { MembersPage } from "./pages/MembersPage";
 import { LogsPage } from "./pages/LogsPage";
+import { RssSourcesPage } from "./pages/RssSourcesPage";
 
 function RequireStaff({
   children,
@@ -81,6 +82,14 @@ export default function App() {
               element={
                 <RequireStaff permissions={["articles.manage", "articles.edit"]}>
                   <ArticleFormPage />
+                </RequireStaff>
+              }
+            />
+            <Route
+              path="rss-sources"
+              element={
+                <RequireStaff permissions={["articles.manage"]}>
+                  <RssSourcesPage />
                 </RequireStaff>
               }
             />

@@ -16,19 +16,19 @@ export function SubpageSidebar({ sidebar }: { sidebar: SubpageSidebarPayload }) 
 
       <AdGridWidget banners={sidebar.sidebarBanners} />
 
-      <div className="mb-[30px]">
+      <div className="mb-[24px] bg-white rounded-2xl border border-[#e2e8f0] p-[20px]">
         <h2 className="title-module-main">Video</h2>
         {sidebar.latestVideoArticle?.video_url ? (
-          <div className="w-full bg-[#000000]">
+          <div className="w-full rounded-xl overflow-hidden bg-[#000000]">
             <iframe
               src={sidebar.latestVideoArticle.video_url}
               title={sidebar.latestVideoArticle.title}
-              className="w-full h-[315px] border-0 block"
+              className="w-full h-[230px] border-0 block"
               allowFullScreen
             />
           </div>
         ) : (
-          <div className="w-full h-[240px] border border-[#e8ecf0] flex items-center justify-center text-[#898989] text-[13px]">
+          <div className="w-full h-[200px] rounded-xl border border-dashed border-[#cbd5e1] bg-[#f8fafc] flex items-center justify-center text-[#64748b] text-[13px]">
             Chưa có video.
           </div>
         )}

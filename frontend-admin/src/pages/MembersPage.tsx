@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState } from "react";
 import { KeyRound, Lock, Trash2, Unlock, UserCheck, X } from "lucide-react";
-import { adminApi, formatDateTime, peekAdminCache } from "../lib/api";
+import { adminApi, formatDateTime, getSocialProviderLabel, getVisibleMemberEmail, peekAdminCache } from "../lib/api";
 import { useEscapeDismiss } from "../lib/useEscapeDismiss";
 import { useAuth } from "../lib/auth";
 import type { MemberItem } from "../lib/types";
@@ -105,7 +105,8 @@ export function MembersPage() {
   };
 
   const handleDelete = async (m: MemberItem) => {
-    if (!window.confirm(`Xóa tài khoản độc giả "${m.full_name}" (${m.email})? Bình luận đã đăng sẽ vẫn được giữ nguyên tên hiển thị.`)) {
+    const contactLabel = getVisibleMemberEmail(m.email) || m.mem_code;
+    if (!window.confirm(`Xóa tài khoản độc giả "${m.full_name}" (${contactLabel})? Bình luận đã đăng sẽ vẫn được giữ nguyên tên hiển thị.`)) {
       return;
     }
     setFeedback(null);
@@ -180,63 +181,89 @@ export function MembersPage() {
                 </tr>
               </thead>
               <tbody>
-                {members.map((m) => (
-                  <tr key={m.id}>
-                    <td>
-                      <span className="cms-badge cms-badge-gray">{m.mem_code}</span>
-                    </td>
-                    <td>
-                      <strong>{m.full_name}</strong>
-                      <div style={{ fontSize: 12, color: "#6c7781" }}>@{m.username}</div>
-                    </td>
-                    <td>
-                      <div>{m.email}</div>
-                      {m.phone && <div style={{ fontSize: 12, color: "#6c7781" }}>{m.phone}</div>}
-                    </td>
-                    <td>{m.comments_count ?? 0}</td>
-                    <td>
-                      <StatusBadge status={m.status} />
-                    </td>
-                    <td style={{ color: "#6c7781" }}>{formatDateTime(m.last_login_at)}</td>
-                    <td style={{ textAlign: "right", whiteSpace: "nowrap" }}>
-                      <div style={{ display: "inline-flex", gap: 6 }}>
-                        {canEdit && (
-                          <>
+                {members.map((m) => {
+                  const visibleEmail = getVisibleMemberEmail(m.email);
+                  const providerLabel = getSocialProviderLabel(m.oauth_provider);
+
+                  return (
+                    <tr key={m.id}>
+                      <td>
+                        <span className="cms-badge cms-badge-gray">{m.mem_code}</span>
+                      </td>
+                      <td>
+                        <strong>{m.full_name}</strong>
+                        <div style={{ fontSize: 12, color: "#6c7781", display: "flex", alignItems: "center", gap: 6, marginTop: 2 }}>
+                          {providerLabel ? (
+                            <span
+                              className="cms-badge"
+                              style={{
+                                background: m.oauth_provider === "facebook" ? "#e7f0ff" : "#f1f3f5",
+                                color: m.oauth_provider === "facebook" ? "#1877f2" : "#374151",
+                                borderColor: m.oauth_provider === "facebook" ? "#c8ddff" : "#d9dce6",
+                              }}
+                            >
+                              {providerLabel}
+                            </span>
+                          ) : (
+                            <span>@{m.username}</span>
+                          )}
+                        </div>
+                      </td>
+                      <td>
+                        {visibleEmail ? (
+                          <div>{visibleEmail}</div>
+                        ) : (
+                          <div style={{ color: "#6c7781", fontStyle: "italic" }}>
+                            Chưa liên kết email{providerLabel ? ` (${providerLabel})` : ""}
+                          </div>
+                        )}
+                        {m.phone && <div style={{ fontSize: 12, color: "#6c7781" }}>{m.phone}</div>}
+                      </td>
+                      <td>{m.comments_count ?? 0}</td>
+                      <td>
+                        <StatusBadge status={m.status} />
+                      </td>
+                      <td style={{ color: "#6c7781" }}>{formatDateTime(m.last_login_at)}</td>
+                      <td style={{ textAlign: "right", whiteSpace: "nowrap" }}>
+                        <div style={{ display: "inline-flex", gap: 6 }}>
+                          {canEdit && (
+                            <>
+                              <button
+                                type="button"
+                                onClick={() => openPasswordModal(m)}
+                                className="cms-btn cms-btn-secondary cms-btn-sm"
+                                title="Đổi mật khẩu"
+                                aria-label={`Đổi mật khẩu cho ${m.full_name}`}
+                              >
+                                <KeyRound size={14} />
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() => void handleToggleLock(m)}
+                                className={`cms-btn cms-btn-sm ${m.status === "active" ? "cms-btn-secondary" : "cms-btn-primary"}`}
+                                title={m.status === "active" ? "Khóa tài khoản" : "Mở khóa tài khoản"}
+                                aria-label={`${m.status === "active" ? "Khóa" : "Mở khóa"} tài khoản ${m.full_name}`}
+                              >
+                                {m.status === "active" ? <Lock size={14} /> : <Unlock size={14} />}
+                              </button>
+                            </>
+                          )}
+                          {canDelete && (
                             <button
                               type="button"
-                              onClick={() => openPasswordModal(m)}
-                              className="cms-btn cms-btn-secondary cms-btn-sm"
-                              title="Đổi mật khẩu"
-                              aria-label={`Đổi mật khẩu cho ${m.full_name}`}
+                              onClick={() => void handleDelete(m)}
+                              className="cms-btn cms-btn-danger cms-btn-sm"
+                              title="Xóa độc giả"
+                              aria-label={`Xóa độc giả ${m.full_name}`}
                             >
-                              <KeyRound size={14} />
+                              <Trash2 size={14} />
                             </button>
-                            <button
-                              type="button"
-                              onClick={() => void handleToggleLock(m)}
-                              className={`cms-btn cms-btn-sm ${m.status === "active" ? "cms-btn-secondary" : "cms-btn-primary"}`}
-                              title={m.status === "active" ? "Khóa tài khoản" : "Mở khóa tài khoản"}
-                              aria-label={`${m.status === "active" ? "Khóa" : "Mở khóa"} tài khoản ${m.full_name}`}
-                            >
-                              {m.status === "active" ? <Lock size={14} /> : <Unlock size={14} />}
-                            </button>
-                          </>
-                        )}
-                        {canDelete && (
-                          <button
-                            type="button"
-                            onClick={() => void handleDelete(m)}
-                            className="cms-btn cms-btn-danger cms-btn-sm"
-                            title="Xóa độc giả"
-                            aria-label={`Xóa độc giả ${m.full_name}`}
-                          >
-                            <Trash2 size={14} />
-                          </button>
-                        )}
-                      </div>
-                    </td>
-                  </tr>
-                ))}
+                          )}
+                        </div>
+                      </td>
+                    </tr>
+                  );
+                })}
               </tbody>
             </table>
           </div>
@@ -266,7 +293,8 @@ export function MembersPage() {
             </div>
 
             <div style={{ padding: "8px 12px", background: "#f8fafb", border: "1px solid #e2e6ea", fontSize: 13, color: "#6c7781", marginBottom: 12 }}>
-              <strong style={{ color: "#2f3e42" }}>{passwordTarget.full_name}</strong> (@{passwordTarget.username}) · {passwordTarget.email}
+              <strong style={{ color: "#2f3e42" }}>{passwordTarget.full_name}</strong> ·{" "}
+              {getVisibleMemberEmail(passwordTarget.email) || getSocialProviderLabel(passwordTarget.oauth_provider) || passwordTarget.mem_code}
             </div>
 
             {passwordError && (

@@ -34,17 +34,22 @@ export function CategoryPageView({
       <SiteHeader menuCategories={menuCategories} />
       <BreadcrumbBar items={crumbs} />
 
-      <main className="newsup-container">
-        <div className="grid grid-cols-1 lg:grid-cols-12 gap-[30px]">
+      <main className="newsup-container pb-[20px]">
+        <div className="grid grid-cols-1 lg:grid-cols-12 gap-[28px]">
           <div className="lg:col-span-8">
-            <div className="border-b-[2px] border-[#ebebea] mb-[30px] pb-[10px] flex flex-wrap items-baseline justify-between gap-2">
-              <h1 className="m-0 text-[#2f3e42] text-[24px] font-bold leading-[30px]">
-                {category.name}
+            <div className="bg-white rounded-2xl border border-[#e2e8f0] p-[22px] mb-[24px]">
+              <h1 className="m-0 text-[#0f172a] text-[24px] font-bold leading-[32px] tracking-[-0.02em] flex items-center gap-3">
+                <span className="w-1.5 h-6 rounded-full bg-[#32c997] inline-block" />
+                <span>{category.name}</span>
               </h1>
               {childrenCategories.length > 0 && (
-                <div className="flex flex-wrap gap-3 text-[13px]">
+                <div className="flex flex-wrap gap-2 mt-3.5 pt-3 border-t border-[#f1f5f9]">
                   {childrenCategories.map((c) => (
-                    <Link key={c.id} href={`/${c.slug}`} className="text-[#898989] hover:text-[#32c997]">
+                    <Link
+                      key={c.id}
+                      href={`/${c.slug}`}
+                      className="px-3 py-1 rounded-full bg-[#f1f5f9] text-[#475569] hover:bg-[#ecfdf6] hover:text-[#169c70] text-[12.5px] font-semibold transition-colors"
+                    >
                       {c.name}
                     </Link>
                   ))}
@@ -53,11 +58,11 @@ export function CategoryPageView({
             </div>
 
             {articles.data.length === 0 ? (
-              <div className="border border-[#e8ecf0] p-[30px] text-center text-[#898989]">
+              <div className="bg-white rounded-2xl border border-[#e2e8f0] p-[36px] text-center text-[#64748b]">
                 Chưa có bài viết nào trong chuyên mục này.
               </div>
             ) : (
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-x-[30px]">
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-[24px]">
                 {articles.data.map((art) => (
                   <ArticleGridCard key={art.id} article={art} />
                 ))}
@@ -67,7 +72,7 @@ export function CategoryPageView({
             <PaginationBar
               currentPage={articles.current_page}
               lastPage={articles.last_page}
-              makeHref={(p) => `/${category.slug}?page=${p}`}
+              makeHref={(p) => (p === 1 ? `/${category.slug}` : `/chuyen-muc/${category.slug}?page=${p}`)}
             />
           </div>
 

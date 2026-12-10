@@ -7,6 +7,7 @@ use App\Http\Middleware\AttachCookieBearerToken;
 use App\Models\Admin;
 use App\Models\AdminLog;
 use App\Models\Member;
+use App\Support\RecaptchaVerifier;
 use Carbon\Carbon;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
@@ -45,6 +46,10 @@ class AuthController extends Controller
                 'message' => $validator->errors()->first(),
                 'errors' => $validator->errors(),
             ], 422);
+        }
+
+        if ($captchaErr = RecaptchaVerifier::verifyOrFail($request->input('recaptcha_token'), $request->ip())) {
+            return $captchaErr;
         }
 
         $data = $validator->validated();
@@ -99,18 +104,21 @@ class AuthController extends Controller
             "Đăng ký tài khoản độc giả {$member->full_name}"
         );
 
-        return response()
-            ->json([
-                'message' => 'Đăng ký tài khoản thành công.',
-                'user' => $member->toAuthPayload(),
-                'token' => $token,
-                'expires_at' => $expiresAt->toIso8601String(),
-            ], 201)
-            ->withCookie(AttachCookieBearerToken::makeAuthCookie(
-                $request,
-                AttachCookieBearerToken::USER_COOKIE,
-                $token
-            ));
+        $response = response()->json([
+            'message' => 'Đăng ký tài khoản thành công.',
+            'user' => $member->toAuthPayload(),
+            'token' => $token,
+            'expires_at' => $expiresAt->toIso8601String(),
+        ], 201);
+
+        AttachCookieBearerToken::attachAuthCookies(
+            $response,
+            $request,
+            AttachCookieBearerToken::USER_COOKIE,
+            $token
+        );
+
+        return $response;
     }
 
     public function login(Request $request): JsonResponse
@@ -128,6 +136,10 @@ class AuthController extends Controller
                 'message' => $validator->errors()->first(),
                 'errors' => $validator->errors(),
             ], 422);
+        }
+
+        if ($captchaErr = RecaptchaVerifier::verifyOrFail($request->input('recaptcha_token'), $request->ip())) {
+            return $captchaErr;
         }
 
         $login = trim((string) $request->input('email'));
@@ -198,6 +210,10 @@ class AuthController extends Controller
             ], 422);
         }
 
+        if ($captchaErr = RecaptchaVerifier::verifyOrFail($request->input('recaptcha_token'), $request->ip())) {
+            return $captchaErr;
+        }
+
         $login = trim((string) $request->input('email'));
         $normalizedEmail = mb_strtolower($login);
 
@@ -244,6 +260,10 @@ class AuthController extends Controller
                 'message' => $validator->errors()->first(),
                 'errors' => $validator->errors(),
             ], 422);
+        }
+
+        if ($captchaErr = RecaptchaVerifier::verifyOrFail($request->input('recaptcha_token'), $request->ip())) {
+            return $captchaErr;
         }
 
         $email = $validator->validated()['email'];
@@ -400,12 +420,13 @@ class AuthController extends Controller
         $request->user()?->currentAccessToken()?->delete();
 
         $cookieName = AttachCookieBearerToken::cookieNameForRequest($request);
+        $response = response()->json([
+            'message' => 'Đăng xuất thành công.',
+        ]);
 
-        return response()
-            ->json([
-                'message' => 'Đăng xuất thành công.',
-            ])
-            ->withCookie(AttachCookieBearerToken::expireCookie($request, $cookieName));
+        AttachCookieBearerToken::clearAuthCookies($response, $request, $cookieName);
+
+        return $response;
     }
 
     private function issueAuthResponse(
@@ -418,14 +439,16 @@ class AuthController extends Controller
         $expiresAt = now()->addMinutes(AttachCookieBearerToken::TOKEN_TTL_MINUTES);
         $token = $actor->createToken($tokenName, ['*'], $expiresAt)->plainTextToken;
 
-        return response()
-            ->json([
-                'message' => $message,
-                'user' => $actor->toAuthPayload(),
-                'token' => $token,
-                'expires_at' => $expiresAt->toIso8601String(),
-            ])
-            ->withCookie(AttachCookieBearerToken::makeAuthCookie($request, $cookieName, $token));
+        $response = response()->json([
+            'message' => $message,
+            'user' => $actor->toAuthPayload(),
+            'token' => $token,
+            'expires_at' => $expiresAt->toIso8601String(),
+        ]);
+
+        AttachCookieBearerToken::attachAuthCookies($response, $request, $cookieName, $token);
+
+        return $response;
     }
 
     public function me(Request $request): JsonResponse
@@ -451,13 +474,18 @@ class AuthController extends Controller
         $validator = Validator::make($request->all(), [
             'full_name' => ['sometimes', 'required', 'string', 'min:2', 'max:120'],
             'display_name' => ['sometimes', 'required', 'string', 'min:2', 'max:120'],
+            'email' => ['nullable', 'email:rfc', 'max:190'],
             'avatar_url' => ['nullable', 'string', 'max:500'],
             'avatar' => ['nullable', 'string', 'max:500'],
-            'phone' => ['nullable', 'string', 'max:30'],
+            'phone' => ['nullable', 'string', 'max:20', 'regex:/^$|^[0-9]{9,15}$/'],
             'gender' => ['nullable', 'in:male,female,other'],
             'bio' => ['nullable', 'string', 'max:500'],
             'current_password' => ['nullable', 'string'],
             'new_password' => ['nullable', 'string', 'min:6', 'max:100'],
+            'new_password_confirmation' => ['nullable', 'string', 'same:new_password'],
+        ], [
+            'phone.regex' => 'Số điện thoại không hợp lệ (cần 9–15 chữ số).',
+            'new_password_confirmation.same' => 'Xác nhận mật khẩu mới không khớp.',
         ]);
 
         if ($validator->fails()) {
@@ -474,6 +502,11 @@ class AuthController extends Controller
             if (empty($data['current_password']) || ! Hash::check($data['current_password'], $actor->password_hash)) {
                 return response()->json([
                     'message' => 'Mật khẩu hiện tại không đúng.',
+                ], 422);
+            }
+            if (Hash::check($data['new_password'], $actor->password_hash)) {
+                return response()->json([
+                    'message' => 'Mật khẩu mới phải khác mật khẩu hiện tại.',
                 ], 422);
             }
             $actor->password_hash = Hash::make($data['new_password']);
@@ -506,7 +539,24 @@ class AuthController extends Controller
                 $actor->full_name = trim($data['full_name']);
             }
             if (array_key_exists('gender', $data)) {
-                $actor->gender = $data['gender'];
+                $actor->gender = $data['gender'] ?: null;
+            }
+            if (
+                array_key_exists('email', $data)
+                && is_string($data['email'])
+                && trim($data['email']) !== ''
+                && str_ends_with((string) $actor->email, '@social.newsup.local')
+            ) {
+                $cleanEmail = strtolower(trim($data['email']));
+                if (
+                    Member::query()->where('email', $cleanEmail)->where('id', '!=', $actor->id)->exists()
+                    || Admin::query()->where('email', $cleanEmail)->exists()
+                ) {
+                    return response()->json([
+                        'message' => 'Email này đã được sử dụng bởi tài khoản khác.',
+                    ], 422);
+                }
+                $actor->email = $cleanEmail;
             }
         }
 
@@ -517,10 +567,12 @@ class AuthController extends Controller
         }
 
         if (array_key_exists('phone', $data)) {
-            $actor->phone = $data['phone'];
+            $cleanPhone = is_string($data['phone']) ? trim($data['phone']) : '';
+            $actor->phone = $cleanPhone === '' ? null : $cleanPhone;
         }
         if (array_key_exists('bio', $data)) {
-            $actor->bio = $data['bio'];
+            $cleanBio = is_string($data['bio']) ? trim($data['bio']) : '';
+            $actor->bio = $cleanBio === '' ? null : $cleanBio;
         }
 
         $actor->save();
@@ -690,13 +742,16 @@ class AuthController extends Controller
         $expiresAt = now()->addMinutes(AttachCookieBearerToken::TOKEN_TTL_MINUTES);
         $token = $member->createToken("newsup-{$provider}-token", ['*'], $expiresAt)->plainTextToken;
 
-        return redirect()
-            ->away($this->frontendUrl('/account'))
-            ->withCookie(AttachCookieBearerToken::makeAuthCookie(
-                $request,
-                AttachCookieBearerToken::USER_COOKIE,
-                $token
-            ));
+        $response = redirect()->away($this->frontendUrl('/account'));
+
+        AttachCookieBearerToken::attachAuthCookies(
+            $response,
+            $request,
+            AttachCookieBearerToken::USER_COOKIE,
+            $token
+        );
+
+        return $response;
     }
 
     private function isSocialConfigured(string $provider): bool

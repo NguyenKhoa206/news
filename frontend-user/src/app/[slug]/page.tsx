@@ -1,6 +1,6 @@
 import React from "react";
 import { notFound } from "next/navigation";
-import { fetchServerJson } from "@/lib/api";
+import { fetchServerJson, getPrewarmSlugs } from "@/lib/api";
 import type {
   ArticleCard,
   ArticleDetail,
@@ -14,7 +14,11 @@ import type {
 import { CategoryPageView } from "@/components/CategoryPageView";
 import { ArticleDetailView } from "@/components/ArticleDetailView";
 
-export const dynamic = "force-dynamic";
+export const revalidate = 60;
+
+export async function generateStaticParams() {
+  return getPrewarmSlugs({ includeCategories: true, limit: 25 });
+}
 
 interface CategoryResponse {
   category: Category;
@@ -34,18 +38,24 @@ interface ArticleResponse {
 
 export default async function SlugResolverPage({
   params,
-  searchParams,
 }: {
   params: Promise<{ slug: string }>;
-  searchParams: Promise<{ page?: string }>;
 }) {
   const { slug } = await params;
-  const sp = await searchParams;
-  const page = Math.max(Number(sp.page || 1) || 1, 1);
 
-  const [menuRes, catData] = await Promise.all([
-    fetchServerJson<{ categories: Category[] }>("/categories"),
-    fetchServerJson<CategoryResponse>(`/categories/${encodeURIComponent(slug)}?page=${page}`),
+  const [menuRes, catData, artData] = await Promise.all([
+    fetchServerJson<{ categories: Category[] }>("/categories", {
+      revalidate: 60,
+      tags: ["portal", "categories"],
+    }),
+    fetchServerJson<CategoryResponse>(`/categories/${encodeURIComponent(slug)}?page=1`, {
+      revalidate: 60,
+      tags: ["portal", `slug:${slug}`],
+    }),
+    fetchServerJson<ArticleResponse>(`/articles/${encodeURIComponent(slug)}?skip_view=1`, {
+      revalidate: 60,
+      tags: ["portal", `slug:${slug}`, `article:${slug}`],
+    }),
   ]);
 
   const menuCategories = menuRes?.categories ?? [];
@@ -62,7 +72,6 @@ export default async function SlugResolverPage({
     );
   }
 
-  const artData = await fetchServerJson<ArticleResponse>(`/articles/${encodeURIComponent(slug)}`);
   if (artData) {
     return (
       <ArticleDetailView

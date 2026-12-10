@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useState } from "react";
 import { NavLink, Outlet, useLocation, useNavigate } from "react-router-dom";
 import {
   ExternalLink,
@@ -12,20 +12,34 @@ import {
   Menu,
   MessageCircle,
   MessageSquare,
+  Rss,
   ShieldCheck,
   Tag,
   UserCheck,
   Users,
   X,
 } from "lucide-react";
-import { prefetchAdminRoute } from "../lib/api";
+import { adminApi, prefetchAdminRoute } from "../lib/api";
 import { useAuth } from "../lib/auth";
+import { getAdminReverbEcho } from "../lib/echo";
 
 export function AdminLayout() {
   const { user, logout, hasPermission } = useAuth();
   const navigate = useNavigate();
   const location = useLocation();
   const [sidebarOpen, setSidebarOpen] = useState(false);
+  const [unreadChats, setUnreadChats] = useState(0);
+  const canViewChats = hasPermission("comments.manage", "admins.manage");
+
+  const refreshUnreadChats = useCallback(async () => {
+    if (!canViewChats) return;
+    try {
+      const res = await adminApi<{ total_unread?: number }>("/admin/chats?per_page=1");
+      setUnreadChats(Math.max(0, Number(res.total_unread ?? 0)));
+    } catch {
+      // Ignore transient polling failures
+    }
+  }, [canViewChats]);
 
   useLayoutEffect(() => {
     window.scrollTo(0, 0);
@@ -46,6 +60,51 @@ export function AdminLayout() {
     return () => window.removeEventListener("keydown", onKeyDown);
   }, [sidebarOpen]);
 
+  useEffect(() => {
+    if (!canViewChats) return;
+    let active = true;
+    let cleanupEcho: (() => void) | null = null;
+
+    Promise.resolve().then(() => {
+      if (active) {
+        void refreshUnreadChats();
+      }
+    });
+
+    const onUnreadSync = (e: Event) => {
+      const next = (e as CustomEvent<number>).detail;
+      if (typeof next === "number" && Number.isFinite(next)) {
+        setUnreadChats(Math.max(0, next));
+      }
+    };
+    window.addEventListener("newsup_admin_unread_chats", onUnreadSync);
+
+    void getAdminReverbEcho().then((echo) => {
+      if (!active || !echo) return;
+      const channel = echo.private("support-chat.admin");
+      const onSupportUpdated = () => {
+        void refreshUnreadChats();
+      };
+      channel.listen(".support.updated", onSupportUpdated);
+      cleanupEcho = () => {
+        channel.stopListening(".support.updated", onSupportUpdated);
+        echo.leave("support-chat.admin");
+      };
+    });
+
+    const timer = window.setInterval(() => {
+      if (document.visibilityState === "hidden") return;
+      void refreshUnreadChats();
+    }, 20000);
+
+    return () => {
+      active = false;
+      window.removeEventListener("newsup_admin_unread_chats", onUnreadSync);
+      window.clearInterval(timer);
+      cleanupEcho?.();
+    };
+  }, [canViewChats, refreshUnreadChats]);
+
   const portalUrl = `${window.location.protocol}//${window.location.hostname}:3000`;
 
   const navGroups: Array<{
@@ -62,6 +121,7 @@ export function AdminLayout() {
       title: "Nội dung & Hiển thị",
       items: [
         { to: "/articles", label: "Bài viết & Vị trí", icon: FileText, show: hasPermission("articles.manage") },
+        { to: "/rss-sources", label: "Lấy tin tự động", icon: Rss, show: hasPermission("articles.manage") },
         { to: "/categories", label: "Chuyên mục", icon: FolderTree, show: hasPermission("categories.manage") },
         { to: "/tags", label: "Thẻ bài viết", icon: Tag, show: hasPermission("tags.manage") },
       ],
@@ -140,6 +200,28 @@ export function AdminLayout() {
                   >
                     <Icon size={17} />
                     <span>{item.label}</span>
+                    {item.to === "/chats" && unreadChats > 0 && (
+                      <span
+                        style={{
+                          marginLeft: "auto",
+                          minWidth: 20,
+                          height: 20,
+                          padding: "0 6px",
+                          borderRadius: 999,
+                          background: "#dc2626",
+                          color: "#ffffff",
+                          fontSize: 11,
+                          fontWeight: 700,
+                          display: "inline-flex",
+                          alignItems: "center",
+                          justifyContent: "center",
+                          lineHeight: 1,
+                        }}
+                        aria-label={`${unreadChats} tin nhắn chưa đọc`}
+                      >
+                        {unreadChats > 99 ? "99+" : unreadChats}
+                      </span>
+                    )}
                   </NavLink>
                 );
               })}

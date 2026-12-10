@@ -162,6 +162,7 @@ class Admin extends Authenticatable
             'is_default' => (bool) $this->is_default,
             'status' => $this->status,
             'last_login_at' => $this->last_login_at?->toIso8601String(),
+            'created_at' => $this->created_at?->toIso8601String(),
             'role' => $primaryRole ? [
                 'id' => (int) $primaryRole->id,
                 'code' => $primaryRole->name,

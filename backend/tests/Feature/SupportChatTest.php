@@ -2,7 +2,11 @@
 
 namespace Tests\Feature;
 
+use App\Events\SupportChatUpdated;
+use App\Models\SupportMessage;
 use Illuminate\Http\UploadedFile;
+use Illuminate\Support\Facades\Broadcast;
+use Illuminate\Support\Facades\Event;
 use Tests\Concerns\SeedsNewsupTestDatabase;
 use Tests\TestCase;
 
@@ -133,5 +137,84 @@ class SupportChatTest extends TestCase
 
         $this->withToken($editorToken)->deleteJson("/api/v1/admin/chats/{$memberConvId}")
             ->assertOk();
+    }
+
+    public function test_support_chat_broadcasts_socket_events_and_authorizes_admin_channel(): void
+    {
+        Event::fake([SupportChatUpdated::class]);
+
+        $guestRes = $this->postJson('/api/v1/support-chat/messages', [
+            'sender_name' => 'Khách Socket',
+            'sender_email' => 'socket@example.com',
+            'content' => 'Kiểm tra đẩy tin nhắn qua WebSocket.',
+        ])->assertCreated();
+
+        $convId = (int) $guestRes->json('conversation.id');
+        $visitorToken = (string) $guestRes->json('conversation.visitor_token');
+        $socketChannel = (string) $guestRes->json('conversation.socket_channel');
+        $this->assertStringStartsWith('support-chat.thread.', $socketChannel);
+        $this->assertNotSame('support-chat.thread.'.$visitorToken, $socketChannel);
+
+        Event::assertDispatched(SupportChatUpdated::class, function (SupportChatUpdated $event) use ($convId, $socketChannel) {
+            $channelNames = array_map(fn ($ch) => $ch->name, $event->broadcastOn());
+
+            return $event->conversationId === $convId
+                && $event->action === 'message'
+                && $event->senderType === SupportMessage::SENDER_USER
+                && in_array('private-support-chat.admin', $channelNames, true)
+                && in_array($socketChannel, $channelNames, true);
+        });
+
+        // Configure Reverb driver before testing broadcasting auth
+        config([
+            'broadcasting.default' => 'reverb',
+            'broadcasting.connections.reverb.key' => 'test_reverb_key',
+            'broadcasting.connections.reverb.secret' => 'test_reverb_secret',
+            'broadcasting.connections.reverb.app_id' => '999999',
+        ]);
+        Broadcast::forgetDrivers();
+        require base_path('routes/channels.php');
+
+        $this->app['auth']->forgetGuards();
+        $this->postJson('/api/v1/broadcasting/auth', [
+            'socket_id' => '1234.5678',
+            'channel_name' => 'private-support-chat.admin',
+        ])->assertStatus(401);
+
+        $editorToken = $this->postJson('/api/v1/admin/auth/login', [
+            'email' => 'nguyen.dinh@newsup.local',
+            'password' => 'Editor@2026',
+        ])->assertOk()->json('token');
+
+        $this->app['auth']->forgetGuards();
+        $this->withToken($editorToken)->postJson("/api/v1/admin/chats/{$convId}/reply", [
+            'content' => 'Phản hồi realtime từ ban biên tập.',
+        ])->assertCreated();
+
+        Event::assertDispatched(SupportChatUpdated::class, function (SupportChatUpdated $event) use ($convId) {
+            return $event->conversationId === $convId
+                && $event->action === 'message'
+                && $event->senderType === SupportMessage::SENDER_ADMIN;
+        });
+
+        $memberToken = $this->postJson('/api/v1/auth/login', [
+            'email' => 'reader@newsup.local',
+            'password' => 'Reader@2026',
+        ])->assertOk()->json('token');
+
+        $this->app['auth']->forgetGuards();
+        $this->withToken($memberToken)->postJson('/api/v1/broadcasting/auth', [
+            'socket_id' => '1234.5678',
+            'channel_name' => 'private-support-chat.admin',
+        ])->assertStatus(403);
+
+        $this->app['auth']->forgetGuards();
+        $authRes = $this->withToken($editorToken)
+            ->withHeader('X-Newsup-Client', 'admin')
+            ->postJson('/api/v1/broadcasting/auth', [
+                'socket_id' => '1234.5678',
+                'channel_name' => 'private-support-chat.admin',
+            ])->assertOk();
+        $this->assertNotEmpty($authRes->json('auth'));
     }
 }

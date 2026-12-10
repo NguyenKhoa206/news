@@ -9,12 +9,14 @@ use App\Http\Controllers\Api\V1\Admin\AdminEnterpriseController;
 use App\Http\Controllers\Api\V1\Admin\AdminMemberController;
 use App\Http\Controllers\Api\V1\Admin\AdminNewsletterController;
 use App\Http\Controllers\Api\V1\Admin\AdminRoleController;
+use App\Http\Controllers\Api\V1\Admin\AdminRssController;
 use App\Http\Controllers\Api\V1\Admin\AdminTagController;
 use App\Http\Controllers\Api\V1\Admin\AdminUserController;
 use App\Http\Controllers\Api\V1\Admin\DashboardController;
 use App\Http\Controllers\Api\V1\AuthController;
 use App\Http\Controllers\Api\V1\PublicPortalController;
 use App\Http\Controllers\Api\V1\SupportChatController;
+use App\Http\Middleware\InvalidatePortalCache;
 use Illuminate\Support\Facades\Route;
 
 Route::prefix('v1')->group(function () {
@@ -26,6 +28,7 @@ Route::prefix('v1')->group(function () {
     Route::get('/tags', [PublicPortalController::class, 'tags']);
     Route::get('/tags/{slug}', [PublicPortalController::class, 'tag']);
     Route::get('/articles/{slug}', [PublicPortalController::class, 'article']);
+    Route::post('/articles/{slug}/view', [PublicPortalController::class, 'trackArticleView']);
     Route::get('/search', [PublicPortalController::class, 'search']);
     Route::post('/articles/{slug}/comments', [PublicPortalController::class, 'storeComment']);
     Route::post('/newsletter/subscribe', [PublicPortalController::class, 'subscribeNewsletter']);
@@ -64,7 +67,7 @@ Route::prefix('v1')->group(function () {
     });
 
     // Admin & Editorial CMS endpoints with dynamic 5-action permission matrix
-    Route::prefix('admin')->middleware(['auth:sanctum', 'permission'])->group(function () {
+    Route::prefix('admin')->middleware(['auth:sanctum', 'permission', InvalidatePortalCache::class])->group(function () {
         Route::get('/dashboard', [DashboardController::class, 'index']);
         Route::post('/upload', [AdminArticleController::class, 'upload'])
             ->middleware('permission:articles.add,articles.edit,banners.add,banners.edit');
@@ -92,6 +95,20 @@ Route::prefix('v1')->group(function () {
             ->middleware('permission:articles.del');
         Route::patch('/articles/{id}/publish', [AdminArticleController::class, 'publish'])
             ->middleware('permission:articles.update');
+
+        // Auto News Ingestion (RSS / Atom Sources)
+        Route::get('/rss-sources', [AdminRssController::class, 'index'])
+            ->middleware('permission:articles.manage');
+        Route::post('/rss-sources', [AdminRssController::class, 'store'])
+            ->middleware('permission:articles.add');
+        Route::post('/rss-sources/fetch-all', [AdminRssController::class, 'fetchAll'])
+            ->middleware('permission:articles.add,articles.update');
+        Route::post('/rss-sources/{id}/fetch', [AdminRssController::class, 'fetchOne'])
+            ->middleware('permission:articles.add,articles.update');
+        Route::put('/rss-sources/{id}', [AdminRssController::class, 'update'])
+            ->middleware('permission:articles.edit,articles.update');
+        Route::delete('/rss-sources/{id}', [AdminRssController::class, 'destroy'])
+            ->middleware('permission:articles.del');
 
         // Categories (list also readable when managing articles)
         Route::get('/categories', [AdminCategoryController::class, 'index'])

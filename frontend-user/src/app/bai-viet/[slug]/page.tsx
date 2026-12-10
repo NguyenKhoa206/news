@@ -1,6 +1,6 @@
 import React from "react";
 import { notFound } from "next/navigation";
-import { fetchServerJson } from "@/lib/api";
+import { fetchServerJson, getPrewarmSlugs } from "@/lib/api";
 import type {
   ArticleCard,
   ArticleDetail,
@@ -12,7 +12,11 @@ import type {
 } from "@/lib/types";
 import { ArticleDetailView } from "@/components/ArticleDetailView";
 
-export const dynamic = "force-dynamic";
+export const revalidate = 60;
+
+export async function generateStaticParams() {
+  return getPrewarmSlugs({ includeCategories: false, limit: 20 });
+}
 
 interface ArticleResponse {
   article: ArticleDetail;
@@ -31,8 +35,14 @@ export default async function ArticleAliasPage({
   const { slug } = await params;
 
   const [menuRes, artData] = await Promise.all([
-    fetchServerJson<{ categories: Category[] }>("/categories"),
-    fetchServerJson<ArticleResponse>(`/articles/${encodeURIComponent(slug)}`),
+    fetchServerJson<{ categories: Category[] }>("/categories", {
+      revalidate: 60,
+      tags: ["portal", "categories"],
+    }),
+    fetchServerJson<ArticleResponse>(`/articles/${encodeURIComponent(slug)}?skip_view=1`, {
+      revalidate: 60,
+      tags: ["portal", `article:${slug}`],
+    }),
   ]);
 
   if (!artData) {

@@ -46,6 +46,9 @@ class Article extends Model
         'view_count',
         'comment_count',
         'published_at',
+        'source_url',
+        'source_hash',
+        'source_name',
     ];
 
     protected function casts(): array
@@ -183,7 +186,7 @@ class Article extends Model
         try {
             return $this->scoutQueueMakeSearchable($models);
         } catch (\Throwable $e) {
-            if (app()->runningInConsole() && ! app()->runningUnitTests()) {
+            if ($this->shouldRethrowScoutError()) {
                 throw $e;
             }
             Log::warning('Meilisearch sync skipped: '.$e->getMessage());
@@ -197,12 +200,23 @@ class Article extends Model
         try {
             return $this->scoutQueueRemoveFromSearch($models);
         } catch (\Throwable $e) {
-            if (app()->runningInConsole() && ! app()->runningUnitTests()) {
+            if ($this->shouldRethrowScoutError()) {
                 throw $e;
             }
             Log::warning('Meilisearch remove skipped: '.$e->getMessage());
 
             return null;
         }
+    }
+
+    private function shouldRethrowScoutError(): bool
+    {
+        if (! app()->runningInConsole() || app()->runningUnitTests()) {
+            return false;
+        }
+
+        $command = (string) ($_SERVER['argv'][1] ?? '');
+
+        return str_starts_with($command, 'scout:');
     }
 }

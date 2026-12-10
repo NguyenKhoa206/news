@@ -3,26 +3,28 @@ import type { Banner } from "@/lib/types";
 
 export function AdGridWidget({ banners }: { banners: Banner[] }) {
   return (
-    <div className="pb-[30px]">
+    <div className="mb-[24px] bg-white rounded-2xl border border-[#e2e8f0] p-[20px]">
       <h2 className="title-module-main">Quảng cáo</h2>
       {banners.length === 0 ? (
-        <div className="grid grid-cols-2 gap-[30px]">
+        <div className="grid grid-cols-2 gap-[14px]">
           {[1, 2, 3, 4].map((n) => (
-            <div key={n} className="w-full aspect-square bg-[#c4c4c4]" />
+            <div key={n} className="w-full aspect-square rounded-xl bg-slate-100" />
           ))}
         </div>
       ) : (
-        <div className="grid grid-cols-2 gap-[30px]">
+        <div className="grid grid-cols-2 gap-[14px]">
           {banners.slice(0, 4).map((b) => (
             <a
               key={b.id}
               href={b.target_url || "#"}
               title={b.title}
-              className="block w-full bg-[#ebebeb] overflow-hidden"
+              className="block w-full rounded-xl bg-slate-100 overflow-hidden border border-[#e2e8f0] hover:shadow-md transition-shadow"
             >
               <img
                 src={b.image_url}
                 alt={b.title}
+                loading="lazy"
+                decoding="async"
                 className="w-full aspect-square object-cover block"
               />
             </a>

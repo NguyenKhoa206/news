@@ -6,6 +6,7 @@ use App\Http\Controllers\Controller;
 use App\Models\AdminLog;
 use App\Models\SupportConversation;
 use App\Models\SupportMessage;
+use App\Support\SupportChatBroadcast;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -39,12 +40,17 @@ class AdminChatController extends Controller
             ->orderByDesc('id')
             ->paginate($perPage);
 
-        $totalUnread = (int) SupportConversation::query()->sum('unread_admin_count');
+        $totalUnread = $this->totalUnreadCount();
 
         return response()->json([
             'conversations' => $conversations,
             'total_unread' => $totalUnread,
         ]);
+    }
+
+    private function totalUnreadCount(): int
+    {
+        return (int) SupportConversation::query()->sum('unread_admin_count');
     }
 
     public function show(int $id): JsonResponse
@@ -73,6 +79,7 @@ class AdminChatController extends Controller
         return response()->json([
             'conversation' => $conversation,
             'messages' => $messages,
+            'total_unread' => $this->totalUnreadCount(),
         ]);
     }
 
@@ -166,6 +173,8 @@ class AdminChatController extends Controller
             ->with(['admin:id,username,display_name', 'member:id,username,full_name'])
             ->get();
 
+        SupportChatBroadcast::dispatch($conversation, 'message', SupportMessage::SENDER_ADMIN);
+
         return response()->json([
             'message' => 'Đã gửi phản hồi.',
             'reply' => $reply,
@@ -205,6 +214,8 @@ class AdminChatController extends Controller
             "Cập nhật trạng thái hội thoại hỗ trợ #{$conversation->id}"
         );
 
+        SupportChatBroadcast::dispatch($conversation, 'status');
+
         return response()->json([
             'message' => $nextStatus === 'closed' ? 'Đã đóng hội thoại.' : 'Đã mở lại hội thoại.',
             'conversation' => $conversation->fresh(['member:id,mem_code,username,full_name,email']),
@@ -215,6 +226,7 @@ class AdminChatController extends Controller
     {
         $conversation = SupportConversation::query()->findOrFail($id);
         $snapshot = ['sender_name' => $conversation->sender_name, 'sender_email' => $conversation->sender_email];
+        $broadcastTarget = clone $conversation;
         $conversation->delete();
 
         AdminLog::record(
@@ -229,6 +241,11 @@ class AdminChatController extends Controller
             "Xóa hội thoại hỗ trợ #{$id}"
         );
 
-        return response()->json(['message' => 'Đã xóa hội thoại.']);
+        SupportChatBroadcast::dispatch($broadcastTarget, 'deleted');
+
+        return response()->json([
+            'message' => 'Đã xóa hội thoại.',
+            'total_unread' => $this->totalUnreadCount(),
+        ]);
     }
 }

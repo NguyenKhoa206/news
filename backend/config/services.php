@@ -36,6 +36,8 @@ return [
     ],
 
     'frontend_url' => env('FRONTEND_URL', 'http://localhost:3000'),
+    'frontend_revalidate_url' => env('FRONTEND_REVALIDATE_URL', ''),
+    'frontend_revalidate_secret' => env('FRONTEND_REVALIDATE_SECRET', ''),
 
     'google' => [
         'client_id' => env('GOOGLE_CLIENT_ID'),
@@ -47,6 +49,12 @@ return [
         'client_id' => env('FACEBOOK_CLIENT_ID'),
         'client_secret' => env('FACEBOOK_CLIENT_SECRET'),
         'redirect' => env('FACEBOOK_REDIRECT_URI', 'http://localhost:3000/api/v1/auth/social/facebook/callback'),
+    ],
+
+    'recaptcha' => [
+        'enabled' => filter_var(env('RECAPTCHA_ENABLED', false), FILTER_VALIDATE_BOOL),
+        'site_key' => env('RECAPTCHA_SITE_KEY', ''),
+        'secret_key' => env('RECAPTCHA_SECRET_KEY', ''),
     ],
 
 ];

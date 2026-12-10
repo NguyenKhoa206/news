@@ -1,12 +1,12 @@
 import React, { createContext, useCallback, useContext, useEffect, useRef, useState } from "react";
-import { adminApi, clearLegacyStoredToken, setSessionActive } from "./api";
+import { ADMIN_HINT_COOKIE, adminApi, clearLegacyStoredToken, readCookie, setSessionActive } from "./api";
 import type { RoleCode, User } from "./types";
 
 interface AuthContextValue {
   user: User | null;
   permissions: string[];
   loading: boolean;
-  login: (email: string, password: string) => Promise<void>;
+  login: (email: string, password: string, recaptchaToken?: string) => Promise<void>;
   logout: () => Promise<void>;
   refreshUser: () => Promise<void>;
   hasRole: (...roles: RoleCode[]) => boolean;
@@ -47,6 +47,16 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   useEffect(() => {
     let active = true;
     clearLegacyStoredToken();
+    if (readCookie(ADMIN_HINT_COOKIE) !== "1") {
+      setSessionActive(false);
+      Promise.resolve().then(() => {
+        if (active) setLoading(false);
+      });
+      return () => {
+        active = false;
+      };
+    }
+
     Promise.resolve().then(async () => {
       try {
         lastCheckAtRef.current = Date.now();
@@ -136,10 +146,14 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     };
   }, [user, expiresAt, refreshUser]);
 
-  const login = async (email: string, password: string) => {
+  const login = async (email: string, password: string, recaptchaToken?: string) => {
     const res = await adminApi<{ user: User; expires_at?: string | null }>("/admin/auth/login", {
       method: "POST",
-      body: JSON.stringify({ email: email.trim(), password }),
+      body: JSON.stringify({
+        email: email.trim(),
+        password,
+        recaptcha_token: recaptchaToken || undefined,
+      }),
     });
 
     if (!isAdminAccount(res.user)) {

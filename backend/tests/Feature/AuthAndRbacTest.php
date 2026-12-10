@@ -3,6 +3,7 @@
 namespace Tests\Feature;
 
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Http;
 use Laravel\Socialite\Contracts\User as SocialiteUserContract;
 use Laravel\Socialite\Facades\Socialite;
 use Mockery;
@@ -372,11 +373,16 @@ class AuthAndRbacTest extends TestCase
 
         $userCookie = collect($memberRes->headers->getCookies())
             ->first(fn ($c) => $c->getName() === 'newsup_user_token');
+        $userHintCookie = collect($memberRes->headers->getCookies())
+            ->first(fn ($c) => $c->getName() === 'newsup_user_logged_in');
         $this->assertNotNull($userCookie);
         $this->assertTrue($userCookie->isHttpOnly());
         $this->assertSame('lax', strtolower((string) $userCookie->getSameSite()));
         $this->assertGreaterThanOrEqual(86390, $userCookie->getMaxAge());
         $this->assertLessThanOrEqual(86405, $userCookie->getMaxAge());
+        $this->assertNotNull($userHintCookie);
+        $this->assertFalse($userHintCookie->isHttpOnly());
+        $this->assertSame('1', (string) $userHintCookie->getValue());
 
         $adminRes = $this->postJson('/api/v1/admin/auth/login', [
             'email' => 'avent.team@newsup.local',
@@ -385,10 +391,15 @@ class AuthAndRbacTest extends TestCase
 
         $adminCookie = collect($adminRes->headers->getCookies())
             ->first(fn ($c) => $c->getName() === 'newsup_cms_token');
+        $adminHintCookie = collect($adminRes->headers->getCookies())
+            ->first(fn ($c) => $c->getName() === 'newsup_cms_logged_in');
         $this->assertNotNull($adminCookie);
         $this->assertTrue($adminCookie->isHttpOnly());
         $this->assertGreaterThanOrEqual(86390, $adminCookie->getMaxAge());
         $this->assertLessThanOrEqual(86405, $adminCookie->getMaxAge());
+        $this->assertNotNull($adminHintCookie);
+        $this->assertFalse($adminHintCookie->isHttpOnly());
+        $this->assertSame('1', (string) $adminHintCookie->getValue());
 
         // Sending both cookies in the same browser keeps User Portal & Admin CMS isolated
         $this->withCredentials();
@@ -417,8 +428,12 @@ class AuthAndRbacTest extends TestCase
             ->assertOk();
         $clearedAdminCookie = collect($logoutRes->headers->getCookies())
             ->first(fn ($c) => $c->getName() === 'newsup_cms_token');
+        $clearedAdminHintCookie = collect($logoutRes->headers->getCookies())
+            ->first(fn ($c) => $c->getName() === 'newsup_cms_logged_in');
         $this->assertNotNull($clearedAdminCookie);
         $this->assertSame('', (string) $clearedAdminCookie->getValue());
+        $this->assertNotNull($clearedAdminHintCookie);
+        $this->assertSame('', (string) $clearedAdminHintCookie->getValue());
 
         $this->app['auth']->forgetGuards();
         $this->withUnencryptedCookie('newsup_cms_token', (string) $adminCookie->getValue())
@@ -433,8 +448,12 @@ class AuthAndRbacTest extends TestCase
             ->assertStatus(401);
         $clearedUserCookie = collect($expiredRes->headers->getCookies())
             ->first(fn ($c) => $c->getName() === 'newsup_user_token');
+        $clearedUserHintCookie = collect($expiredRes->headers->getCookies())
+            ->first(fn ($c) => $c->getName() === 'newsup_user_logged_in');
         $this->assertNotNull($clearedUserCookie);
         $this->assertSame('', (string) $clearedUserCookie->getValue());
+        $this->assertNotNull($clearedUserHintCookie);
+        $this->assertSame('', (string) $clearedUserHintCookie->getValue());
     }
 
     public function test_social_oauth_google_and_facebook_callbacks_create_members_and_set_one_day_cookie(): void
@@ -506,5 +525,150 @@ class AuthAndRbacTest extends TestCase
             ->assertOk()
             ->assertJsonPath('user.full_name', 'Trần Thị Facebook')
             ->assertJsonPath('user.oauth_provider', 'facebook');
+    }
+
+    public function test_google_recaptcha_protects_auth_and_guest_comments_when_enabled(): void
+    {
+        config([
+            'services.recaptcha.enabled' => true,
+            'services.recaptcha.site_key' => 'test-site-key',
+            'services.recaptcha.secret_key' => 'test-secret-key',
+        ]);
+
+        // Public settings expose site key & flag, never the secret key
+        $settingsRes = $this->getJson('/api/v1/settings')
+            ->assertOk()
+            ->assertJsonPath('settings.recaptcha_enabled', '1')
+            ->assertJsonPath('settings.recaptcha_site_key', 'test-site-key');
+        $this->assertArrayNotHasKey('recaptcha_secret_key', $settingsRes->json('settings'));
+
+        // Missing token is rejected with 422 on user login, admin login, recover & guest comment
+        $this->postJson('/api/v1/auth/login', [
+            'email' => 'reader@newsup.local',
+            'password' => 'Reader@2026',
+        ])->assertStatus(422);
+
+        $this->postJson('/api/v1/admin/auth/login', [
+            'email' => 'avent.team@newsup.local',
+            'password' => 'Newsup@2026',
+        ])->assertStatus(422);
+
+        $this->postJson('/api/v1/auth/recover', [
+            'email' => 'reader@newsup.local',
+        ])->assertStatus(422);
+
+        $this->postJson('/api/v1/articles/general-motors-dua-colorado-toi-trien-lam-xe-do/comments', [
+            'guest_name' => 'Khách Bình Luận',
+            'guest_email' => 'guest-comment@example.com',
+            'content' => 'Nội dung bình luận thử nghiệm.',
+        ])->assertStatus(422);
+
+        // Google siteverify failure also rejects login with 422
+        Http::fake([
+            'https://www.google.com/recaptcha/api/siteverify' => Http::sequence()
+                ->push(['success' => false, 'error-codes' => ['invalid-input-response']], 200)
+                ->push(['success' => true], 200)
+                ->push(['success' => true], 200),
+        ]);
+
+        $this->postJson('/api/v1/auth/login', [
+            'email' => 'reader@newsup.local',
+            'password' => 'Reader@2026',
+            'recaptcha_token' => 'bad-token',
+        ])->assertStatus(422);
+
+        // Valid verification succeeds for both reader login and guest comment
+        $this->postJson('/api/v1/auth/login', [
+            'email' => 'reader@newsup.local',
+            'password' => 'Reader@2026',
+            'recaptcha_token' => 'valid-token-1',
+        ])->assertOk();
+
+        $this->postJson('/api/v1/articles/general-motors-dua-colorado-toi-trien-lam-xe-do/comments', [
+            'guest_name' => 'Khách Hợp Lệ',
+            'guest_email' => 'valid-guest@example.com',
+            'content' => 'Bình luận đã xác nhận reCAPTCHA thành công.',
+            'recaptcha_token' => 'valid-token-2',
+        ])->assertCreated();
+    }
+
+    public function test_account_profile_validation_and_commercial_password_rules(): void
+    {
+        $token = $this->postJson('/api/v1/auth/login', [
+            'email' => 'reader@newsup.local',
+            'password' => 'Reader@2026',
+        ])->assertOk()->json('token');
+
+        $this->app['auth']->forgetGuards();
+        $meRes = $this->withToken($token)->getJson('/api/v1/auth/me')->assertOk();
+        $this->assertNotEmpty($meRes->json('user.created_at'));
+
+        // Rejects invalid phone format
+        $this->withToken($token)->patchJson('/api/v1/auth/me', [
+            'phone' => '123',
+        ])->assertStatus(422);
+
+        // Saves valid phone, gender, and bio
+        $this->withToken($token)->patchJson('/api/v1/auth/me', [
+            'full_name' => 'Độc giả Thương mại',
+            'phone' => '0987654321',
+            'gender' => 'female',
+            'bio' => 'Yêu thích công nghệ và tin tức.',
+        ])->assertOk()
+            ->assertJsonPath('user.full_name', 'Độc giả Thương mại')
+            ->assertJsonPath('user.phone', '0987654321')
+            ->assertJsonPath('user.gender', 'female')
+            ->assertJsonPath('user.bio', 'Yêu thích công nghệ và tin tức.');
+
+        // Clears optional phone & bio to null when emptied
+        $this->withToken($token)->patchJson('/api/v1/auth/me', [
+            'phone' => '',
+            'bio' => '',
+        ])->assertOk()
+            ->assertJsonPath('user.phone', null)
+            ->assertJsonPath('user.bio', null);
+
+        // Rejects reusing the current password or mismatched confirmation
+        $this->withToken($token)->patchJson('/api/v1/auth/me', [
+            'current_password' => 'Reader@2026',
+            'new_password' => 'Reader@2026',
+            'new_password_confirmation' => 'Reader@2026',
+        ])->assertStatus(422);
+
+        $this->withToken($token)->patchJson('/api/v1/auth/me', [
+            'current_password' => 'Reader@2026',
+            'new_password' => 'ReaderNew@2026',
+            'new_password_confirmation' => 'Different@2026',
+        ])->assertStatus(422);
+
+        $this->withToken($token)->patchJson('/api/v1/auth/me', [
+            'current_password' => 'Reader@2026',
+            'new_password' => 'ReaderNew@2026',
+            'new_password_confirmation' => 'ReaderNew@2026',
+        ])->assertOk();
+
+        // Normal account keeps its verified email locked even if email is sent
+        $this->withToken($token)->patchJson('/api/v1/auth/me', [
+            'email' => 'hijack@example.com',
+        ])->assertOk()
+            ->assertJsonPath('user.email', 'reader@newsup.local');
+
+        // Social account without real email (@social.newsup.local) can fill in its missing email
+        $fbMember = \App\Models\Member::query()->create([
+            'username' => 'fb_nomail_user',
+            'mem_code' => 'MEM99999',
+            'email' => 'facebook_999@social.newsup.local',
+            'password_hash' => \Illuminate\Support\Facades\Hash::make('TempSecret@123'),
+            'oauth_provider' => 'facebook',
+            'oauth_provider_id' => '999',
+            'full_name' => 'Facebook User',
+            'status' => 'active',
+        ]);
+        $fbToken = $fbMember->createToken('test-fb')->plainTextToken;
+        $this->app['auth']->forgetGuards();
+        $this->withToken($fbToken)->patchJson('/api/v1/auth/me', [
+            'email' => 'fb.updated@example.com',
+        ])->assertOk()
+            ->assertJsonPath('user.email', 'fb.updated@example.com');
     }
 }

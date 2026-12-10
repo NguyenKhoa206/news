@@ -9,7 +9,7 @@ import { PaginationBar } from "@/components/PaginationBar";
 import { SubpageSidebar } from "@/components/SubpageSidebar";
 import { SiteFooter } from "@/components/SiteFooter";
 
-export const dynamic = "force-dynamic";
+export const revalidate = 60;
 
 interface TagResponse {
   tag: Tag;
@@ -29,8 +29,14 @@ export default async function TagPage({
   const page = Math.max(Number(sp.page || 1) || 1, 1);
 
   const [menuRes, tagData] = await Promise.all([
-    fetchServerJson<{ categories: Category[] }>("/categories"),
-    fetchServerJson<TagResponse>(`/tags/${encodeURIComponent(slug)}?page=${page}`),
+    fetchServerJson<{ categories: Category[] }>("/categories", {
+      revalidate: 60,
+      tags: ["portal", "categories"],
+    }),
+    fetchServerJson<TagResponse>(`/tags/${encodeURIComponent(slug)}?page=${page}`, {
+      revalidate: 60,
+      tags: ["portal", `tag:${slug}`],
+    }),
   ]);
 
   if (!tagData) {

@@ -1,7 +1,8 @@
 import React, { useCallback, useEffect, useRef, useState } from "react";
 import { ImagePlus, Lock, MessageCircle, RefreshCw, Send, Trash2, Unlock, X } from "lucide-react";
-import { adminApi, formatDateTime } from "../lib/api";
+import { adminApi, formatDateTime, getVisibleMemberEmail } from "../lib/api";
 import { useAuth } from "../lib/auth";
+import { getAdminReverbEcho } from "../lib/echo";
 import type { Paginated } from "../lib/types";
 import { PaginationBar } from "../components/PaginationBar";
 
@@ -118,6 +119,9 @@ export function ChatsPage() {
       }>(`/admin/chats?${qs.toString()}`);
       setConversations(res.conversations);
       setTotalUnread(res.total_unread ?? 0);
+      window.dispatchEvent(
+        new CustomEvent("newsup_admin_unread_chats", { detail: res.total_unread ?? 0 })
+      );
       setSelectedId((prev) => {
         if (prev && res.conversations.data.some((c) => c.id === prev)) return prev;
         return res.conversations.data[0]?.id ?? null;
@@ -140,9 +144,16 @@ export function ChatsPage() {
       const res = await adminApi<{
         conversation: SupportConversationItem;
         messages: SupportMessageItem[];
+        total_unread?: number;
       }>(`/admin/chats/${convId}`);
       setActiveConv(res.conversation);
       setMessages(res.messages ?? []);
+      if (typeof res.total_unread === "number") {
+        setTotalUnread(res.total_unread);
+        window.dispatchEvent(
+          new CustomEvent("newsup_admin_unread_chats", { detail: res.total_unread })
+        );
+      }
       setConversations((prev) =>
         prev
           ? {
@@ -158,6 +169,13 @@ export function ChatsPage() {
     }
   }, []);
 
+  const [wsConnected, setWsConnected] = useState(false);
+  const selectedIdRef = useRef<number | null>(selectedId);
+
+  useEffect(() => {
+    selectedIdRef.current = selectedId;
+  }, [selectedId]);
+
   useEffect(() => {
     void loadList();
   }, [loadList]);
@@ -167,15 +185,42 @@ export function ChatsPage() {
   }, [selectedId, loadThread]);
 
   useEffect(() => {
+    let active = true;
+    let cleanupChannel: (() => void) | null = null;
+
+    void getAdminReverbEcho().then((echo) => {
+      if (!active || !echo) return;
+      setWsConnected(true);
+      const channel = echo.private("support-chat.admin");
+      const onSupportUpdated = (event?: { conversation_id?: number; action?: string }) => {
+        void loadList();
+        const activeId = selectedIdRef.current;
+        if (activeId && (!event?.conversation_id || event.conversation_id === activeId)) {
+          void loadThread(activeId);
+        }
+      };
+      channel.listen(".support.updated", onSupportUpdated);
+      cleanupChannel = () => {
+        channel.stopListening(".support.updated", onSupportUpdated);
+      };
+    });
+
+    return () => {
+      active = false;
+      cleanupChannel?.();
+    };
+  }, [loadList, loadThread]);
+
+  useEffect(() => {
     const timer = window.setInterval(() => {
       if (document.visibilityState === "hidden") return;
       void loadList();
       if (selectedId) {
         void loadThread(selectedId);
       }
-    }, 5000);
+    }, wsConnected ? 30000 : 5000);
     return () => window.clearInterval(timer);
-  }, [loadList, loadThread, selectedId]);
+  }, [loadList, loadThread, selectedId, wsConnected]);
 
   useEffect(() => {
     messagesEndRef.current?.scrollIntoView({ behavior: "smooth" });
@@ -407,8 +452,8 @@ export function ChatsPage() {
                   </div>
                   <div style={{ fontSize: 12, color: "#6c7781" }}>
                     {activeConv.member
-                      ? `${activeConv.member.email} · ${activeConv.member.mem_code}`
-                      : activeConv.sender_email || "Khách vãng lai"}
+                      ? [getVisibleMemberEmail(activeConv.member.email), activeConv.member.mem_code].filter(Boolean).join(" · ")
+                      : getVisibleMemberEmail(activeConv.sender_email) || "Khách vãng lai"}
                   </div>
                 </div>
 

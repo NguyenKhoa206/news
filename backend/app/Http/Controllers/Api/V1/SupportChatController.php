@@ -6,6 +6,7 @@ use App\Http\Controllers\Controller;
 use App\Models\Member;
 use App\Models\SupportConversation;
 use App\Models\SupportMessage;
+use App\Support\SupportChatBroadcast;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -188,6 +189,8 @@ class SupportChatController extends Controller
         $messages = $savedConversation->messages()
             ->get(['id', 'conversation_id', 'sender_type', 'sender_name', 'content', 'image_url', 'is_read_by_user', 'created_at']);
 
+        SupportChatBroadcast::dispatch($savedConversation, 'message', SupportMessage::SENDER_USER);
+
         return response()->json([
             'message' => 'Đã gửi tin nhắn tới quản trị viên.',
             'conversation' => $this->serializeConversation($savedConversation),
@@ -261,6 +264,7 @@ class SupportChatController extends Controller
         return [
             'id' => (int) $conversation->id,
             'visitor_token' => $conversation->visitor_token,
+            'socket_channel' => SupportChatBroadcast::threadChannelName($conversation->visitor_token),
             'sender_name' => $conversation->sender_name,
             'sender_email' => $conversation->sender_email,
             'status' => $conversation->status,

@@ -3,6 +3,7 @@ import type { NextConfig } from "next";
 const apiTarget = process.env.API_INTERNAL_URL || "http://127.0.0.1:8000";
 
 const nextConfig: NextConfig = {
+  compress: true,
   images: {
     unoptimized: true,
   },
@@ -13,6 +14,28 @@ const nextConfig: NextConfig = {
         as: "*.css",
       },
     },
+  },
+  async headers() {
+    return [
+      {
+        source: "/storage/:path*",
+        headers: [
+          {
+            key: "Cache-Control",
+            value: "public, max-age=2592000, stale-while-revalidate=86400",
+          },
+        ],
+      },
+      {
+        source: "/images/:path*",
+        headers: [
+          {
+            key: "Cache-Control",
+            value: "public, max-age=2592000, stale-while-revalidate=86400",
+          },
+        ],
+      },
+    ];
   },
   async rewrites() {
     return [

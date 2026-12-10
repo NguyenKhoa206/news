@@ -1,12 +1,12 @@
 "use client";
 
-import React, { createContext, useCallback, useContext, useEffect, useState } from "react";
-import { usePathname } from "next/navigation";
+import React, { createContext, useCallback, useContext, useEffect, useRef, useState } from "react";
 import { clientApi } from "./api";
 
 type SiteSettingsMap = Record<string, string | null>;
 
 const SiteSettingsContext = createContext<SiteSettingsMap>({});
+const SETTINGS_REFRESH_COOLDOWN_MS = 60_000;
 
 export function SiteSettingsProvider({
   initialSettings,
@@ -16,9 +16,19 @@ export function SiteSettingsProvider({
   children: React.ReactNode;
 }) {
   const [settings, setSettings] = useState<SiteSettingsMap>(initialSettings);
-  const pathname = usePathname();
+  const lastFetchedAtRef = useRef(0);
+
+  useEffect(() => {
+    // initialSettings just came from RootLayout SSR/ISR; record baseline timestamp
+    lastFetchedAtRef.current = Date.now();
+  }, []);
 
   const refreshSettings = useCallback(async () => {
+    const now = Date.now();
+    if (now - lastFetchedAtRef.current < SETTINGS_REFRESH_COOLDOWN_MS) {
+      return;
+    }
+    lastFetchedAtRef.current = now;
     try {
       const res = await clientApi<{ settings?: SiteSettingsMap }>("/settings", {
         cache: "no-store",
@@ -30,22 +40,6 @@ export function SiteSettingsProvider({
       // Keep current settings on transient network error
     }
   }, []);
-
-  useEffect(() => {
-    let active = true;
-    clientApi<{ settings?: SiteSettingsMap }>("/settings", {
-      cache: "no-store",
-    })
-      .then((res) => {
-        if (active && res.settings) {
-          setSettings(res.settings);
-        }
-      })
-      .catch(() => undefined);
-    return () => {
-      active = false;
-    };
-  }, [pathname]);
 
   useEffect(() => {
     const onFocusOrVisible = () => {

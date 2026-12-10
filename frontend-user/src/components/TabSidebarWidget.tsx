@@ -22,7 +22,7 @@ export function TabSidebarWidget({
   const list = activeTab === "left" ? leftArticles : rightArticles;
 
   return (
-    <div className="mb-[30px]">
+    <div className="mb-[24px] bg-white rounded-2xl border border-[#e2e8f0] p-[20px]">
       <ul className="newsup-tabs-title">
         <li
           className={activeTab === "left" ? "current" : ""}
@@ -40,40 +40,42 @@ export function TabSidebarWidget({
 
       <div>
         {list.length === 0 ? (
-          <p className="text-[13px] text-[#898989]">Chưa có bài viết.</p>
+          <p className="text-[13px] text-[#64748b]">Chưa có bài viết.</p>
         ) : (
           list.map((art, idx) => {
             const isLast = idx === list.length - 1;
             return (
               <article
                 key={art.id}
-                className={`flex items-start ${
-                  isLast ? "" : "border-b border-[#ebebea] pb-[15px] mb-[20px]"
+                className={`group flex items-start gap-[14px] ${
+                  isLast ? "" : "border-b border-[#f1f5f9] pb-[14px] mb-[14px]"
                 }`}
               >
-                <div className="w-[30%] shrink-0 bg-[#ebebeb] overflow-hidden">
+                <div className="w-[88px] shrink-0 rounded-xl bg-slate-200 overflow-hidden">
                   <Link href={`/${art.slug}`} title={art.title}>
                     {art.thumbnail_url ? (
                       <img
                         src={art.thumbnail_url}
                         alt={art.title}
-                        className="w-full h-[72px] object-cover block"
+                        loading="lazy"
+                        decoding="async"
+                        className="w-full h-[66px] object-cover block transition-transform duration-300 group-hover:scale-105"
                       />
                     ) : (
-                      <div className="w-full h-[72px] bg-[#c4c4c4]" />
+                      <div className="w-full h-[66px] bg-slate-200" />
                     )}
                   </Link>
                 </div>
-                <div className="w-[70%] pl-[20px]">
-                  <h3 className="m-0 pb-[4px] border-b-[2px] border-[#ebebea]">
+                <div className="flex-1 min-w-0">
+                  <h3 className="m-0">
                     <Link
                       href={`/${art.slug}`}
-                      className="text-[#1b1b1b] hover:text-[#32c997] text-[14px] font-bold leading-[22px] block"
+                      className="text-[#0f172a] hover:text-[#169c70] text-[13.5px] font-semibold leading-[20px] block text2line"
                     >
                       {art.title}
                     </Link>
                   </h3>
-                  <span className="block text-[#d4d4d4] text-[12px] font-bold tracking-[1px] mt-[8px] uppercase">
+                  <span className="block text-[#64748b] text-[11.5px] font-medium mt-[5px]">
                     {formatNewsDate(art.published_at)}
                   </span>
                 </div>

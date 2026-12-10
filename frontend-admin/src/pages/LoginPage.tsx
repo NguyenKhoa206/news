@@ -1,5 +1,7 @@
-import React, { useState } from "react";
+import React, { useEffect, useState } from "react";
 import { Navigate, useNavigate } from "react-router-dom";
+import { RecaptchaBox } from "../components/RecaptchaBox";
+import { adminApi } from "../lib/api";
 import { useAuth } from "../lib/auth";
 
 export function LoginPage() {
@@ -7,8 +9,27 @@ export function LoginPage() {
   const navigate = useNavigate();
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
+  const [recaptchaSiteKey, setRecaptchaSiteKey] = useState("");
+  const [recaptchaToken, setRecaptchaToken] = useState("");
+  const [captchaReset, setCaptchaReset] = useState(0);
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState("");
+
+  useEffect(() => {
+    let active = true;
+    void adminApi<{ settings?: Record<string, string | null> }>("/settings", { token: null })
+      .then((res) => {
+        if (!active) return;
+        const s = res.settings ?? {};
+        if (s.recaptcha_enabled === "1" && s.recaptcha_site_key) {
+          setRecaptchaSiteKey(s.recaptcha_site_key);
+        }
+      })
+      .catch(() => undefined);
+    return () => {
+      active = false;
+    };
+  }, []);
 
   if (!loading && user) {
     return <Navigate to="/" replace />;
@@ -19,12 +40,20 @@ export function LoginPage() {
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setError("");
+    if (recaptchaSiteKey && !recaptchaToken) {
+      setError("Vui lòng xác nhận tôi không phải người máy.");
+      return;
+    }
     setSubmitting(true);
     try {
-      await login(email, password);
+      await login(email, password, recaptchaToken);
       navigate("/");
     } catch (err) {
       setError(err instanceof Error ? err.message : "Đăng nhập thất bại.");
+      if (recaptchaSiteKey) {
+        setRecaptchaToken("");
+        setCaptchaReset((n) => n + 1);
+      }
     } finally {
       setSubmitting(false);
     }
@@ -83,6 +112,21 @@ export function LoginPage() {
               className="cms-input"
             />
           </div>
+
+          {recaptchaSiteKey && (
+            <RecaptchaBox
+              siteKey={recaptchaSiteKey}
+              onTokenChange={(token) => {
+                setRecaptchaToken(token);
+                if (token) {
+                  setError((prev) =>
+                    prev.includes("reCAPTCHA") || prev.includes("người máy") ? "" : prev
+                  );
+                }
+              }}
+              resetSignal={captchaReset}
+            />
+          )}
 
           {error && <div className="cms-alert-err">{error}</div>}
 

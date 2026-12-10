@@ -2,6 +2,7 @@
 
 namespace Tests\Concerns;
 
+use App\Support\PortalCache;
 use Illuminate\Support\Facades\DB;
 use RuntimeException;
 
@@ -14,6 +15,7 @@ trait SeedsNewsupTestDatabase
         }
 
         DB::statement('SET FOREIGN_KEY_CHECKS = 0');
+        PortalCache::invalidate();
         foreach ([
             'support_messages',
             'support_conversations',
@@ -27,6 +29,7 @@ trait SeedsNewsupTestDatabase
             'article_tags',
             'tags',
             'articles',
+            'rss_sources',
             'categories',
             'admin_role',
             'role_permission',

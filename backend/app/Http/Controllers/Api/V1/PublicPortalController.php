@@ -14,8 +14,12 @@ use App\Models\NewsletterSubscriber;
 use App\Models\SiteSetting;
 use App\Models\Tag;
 use App\Support\ArticleSearchHelper;
+use App\Support\ArticleViewCounter;
 use App\Support\ContentHelper;
 use App\Support\NewsletterMailer;
+use App\Support\PortalCache;
+use App\Support\RecaptchaVerifier;
+use App\Support\SupportChatBroadcast;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -25,91 +29,95 @@ class PublicPortalController extends Controller
 {
     public function home(): JsonResponse
     {
-        $now = now();
-        $menuCategories = $this->getMenuCategories();
+        $payload = PortalCache::remember('home', 300, function () {
+            $now = now();
+            $menuCategories = $this->getMenuCategories();
 
-        $heroArticles = Article::published()
-            ->cardSelect()
-            ->where('is_featured', true)
-            ->orderBy('featured_order')
-            ->orderByDesc('view_count')
-            ->orderByDesc('published_at')
-            ->orderByDesc('id')
-            ->limit(7)
-            ->get();
-
-        $homeSectionLimits = [
-            'chuyen-la' => 4,
-            'suc-manh-so' => 5,
-            'du-lich' => 5,
-            'tin-the-thao' => 6,
-        ];
-
-        $homeCategories = Category::active()
-            ->whereNull('parent_id')
-            ->where('show_on_home', true)
-            ->orderBy('display_order')
-            ->orderBy('id')
-            ->get(['id', 'name', 'slug', 'display_order']);
-
-        $homeSections = $homeCategories->map(function (Category $category) use ($homeSectionLimits) {
-            $limit = $homeSectionLimits[$category->slug] ?? 5;
-            $articles = Article::published()
+            $heroArticles = Article::published()
                 ->cardSelect()
-                ->whereIn('category_id', $category->activeBranchIds())
-                ->orderBy('category_order')
+                ->where('is_featured', true)
+                ->orderBy('featured_order')
                 ->orderByDesc('view_count')
                 ->orderByDesc('published_at')
                 ->orderByDesc('id')
-                ->limit($limit)
+                ->limit(7)
                 ->get();
 
-            return [
-                'id' => (int) $category->id,
-                'name' => $category->name,
-                'slug' => $category->slug,
-                'articles' => $articles,
+            $homeSectionLimits = [
+                'chuyen-la' => 4,
+                'suc-manh-so' => 5,
+                'du-lich' => 5,
+                'tin-the-thao' => 6,
             ];
-        })->values();
 
-        $hotArticles = Article::published()
-            ->cardSelect()
-            ->where('is_hot', true)
-            ->orderBy('hot_order')
-            ->orderByDesc('view_count')
-            ->orderByDesc('published_at')
-            ->orderByDesc('id')
-            ->limit(8)
-            ->get();
+            $homeCategories = Category::active()
+                ->whereNull('parent_id')
+                ->where('show_on_home', true)
+                ->orderBy('display_order')
+                ->orderBy('id')
+                ->get(['id', 'name', 'slug', 'display_order']);
 
-        $mostViewedArticles = Article::published()
-            ->cardSelect()
-            ->orderByDesc('view_count')
-            ->orderByDesc('published_at')
-            ->limit(6)
-            ->get();
+            $homeSections = $homeCategories->map(function (Category $category) use ($homeSectionLimits) {
+                $limit = $homeSectionLimits[$category->slug] ?? 5;
+                $articles = Article::published()
+                    ->cardSelect()
+                    ->whereIn('category_id', $category->activeBranchIds())
+                    ->orderBy('category_order')
+                    ->orderByDesc('view_count')
+                    ->orderByDesc('published_at')
+                    ->orderByDesc('id')
+                    ->limit($limit)
+                    ->get();
 
-        $latestArticles = Article::published()
-            ->cardSelect()
-            ->orderByDesc('published_at')
-            ->limit(6)
-            ->get();
+                return [
+                    'id' => (int) $category->id,
+                    'name' => $category->name,
+                    'slug' => $category->slug,
+                    'articles' => $articles,
+                ];
+            })->values();
 
-        $banners = Banner::activeAt($now)->get();
+            $hotArticles = Article::published()
+                ->cardSelect()
+                ->where('is_hot', true)
+                ->orderBy('hot_order')
+                ->orderByDesc('view_count')
+                ->orderByDesc('published_at')
+                ->orderByDesc('id')
+                ->limit(8)
+                ->get();
 
-        return response()->json([
-            'menuCategories' => $menuCategories,
-            'heroArticles' => $heroArticles,
-            'homeSections' => $homeSections,
-            'hotArticles' => $hotArticles,
-            'mostViewedArticles' => $mostViewedArticles,
-            'latestArticles' => $latestArticles,
-            'banners' => [
-                'header_top' => $banners->where('position', 'header_top')->values(),
-                'home_middle' => $banners->where('position', 'home_middle')->take(1)->values(),
-                'sidebar_top' => $banners->where('position', 'sidebar_top')->take(4)->values(),
-            ],
-        ]);
+            $mostViewedArticles = Article::published()
+                ->cardSelect()
+                ->orderByDesc('view_count')
+                ->orderByDesc('published_at')
+                ->limit(6)
+                ->get();
+
+            $latestArticles = Article::published()
+                ->cardSelect()
+                ->orderByDesc('published_at')
+                ->limit(6)
+                ->get();
+
+            $banners = Banner::activeAt($now)->get();
+
+            return [
+                'menuCategories' => $menuCategories,
+                'heroArticles' => $heroArticles,
+                'homeSections' => $homeSections,
+                'hotArticles' => $hotArticles,
+                'mostViewedArticles' => $mostViewedArticles,
+                'latestArticles' => $latestArticles,
+                'banners' => [
+                    'header_top' => $banners->where('position', 'header_top')->values(),
+                    'home_middle' => $banners->where('position', 'home_middle')->take(1)->values(),
+                    'sidebar_top' => $banners->where('position', 'sidebar_top')->take(4)->values(),
+                ],
+            ];
+        });
+
+        return response()->json($payload);
     }
 
     public function sidebar(): JsonResponse
@@ -126,115 +134,161 @@ class PublicPortalController extends Controller
 
     public function category(string $slug, Request $request): JsonResponse
     {
-        $category = Category::active()
-            ->with('parent:id,name,slug')
-            ->where('slug', $slug)
-            ->firstOrFail();
-
+        $page = max((int) $request->integer('page', 1), 1);
         $perPage = min(max((int) $request->integer('per_page', 6), 1), 24);
-        $articles = Article::published()
-            ->cardSelect()
-            ->whereIn('category_id', $category->activeBranchIds())
-            ->orderBy('category_order')
-            ->orderByDesc('view_count')
-            ->orderByDesc('published_at')
-            ->orderByDesc('id')
-            ->paginate($perPage);
 
-        return response()->json([
-            'category' => $category,
-            'children' => $category->activeChildren()->get(['id', 'name', 'slug']),
-            'articles' => $articles,
-            'sidebar' => $this->buildSubpageSidebarPayload(),
-        ]);
+        $data = PortalCache::remember("category:{$slug}:p{$page}:pp{$perPage}", 300, function () use ($slug, $perPage) {
+            $category = Category::active()
+                ->with('parent:id,name,slug')
+                ->where('slug', $slug)
+                ->firstOrFail();
+
+            $articles = Article::published()
+                ->cardSelect()
+                ->whereIn('category_id', $category->activeBranchIds())
+                ->orderBy('category_order')
+                ->orderByDesc('view_count')
+                ->orderByDesc('published_at')
+                ->orderByDesc('id')
+                ->paginate($perPage);
+
+            return [
+                'category' => $category,
+                'children' => $category->activeChildren()->get(['id', 'name', 'slug']),
+                'articles' => $articles,
+            ];
+        });
+
+        $data['sidebar'] = $this->buildSubpageSidebarPayload();
+
+        return response()->json($data);
     }
 
     public function tags(): JsonResponse
     {
-        $tags = Tag::query()
-            ->withCount(['articles' => fn ($q) => $q->where('status', Article::STATUS_PUBLISHED)])
-            ->orderByDesc('articles_count')
-            ->orderBy('name')
-            ->get();
+        $tags = PortalCache::remember('tags:list', 300, function () {
+            return Tag::query()
+                ->withCount(['articles' => fn ($q) => $q->where('status', Article::STATUS_PUBLISHED)])
+                ->orderByDesc('articles_count')
+                ->orderBy('name')
+                ->get();
+        });
 
         return response()->json(['tags' => $tags]);
     }
 
     public function tag(string $slug, Request $request): JsonResponse
     {
-        $tag = Tag::query()->where('slug', $slug)->firstOrFail();
+        $page = max((int) $request->integer('page', 1), 1);
         $perPage = min(max((int) $request->integer('per_page', 6), 1), 24);
 
-        $articles = Article::published()
-            ->cardSelect()
-            ->whereHas('tags', fn ($q) => $q->where('tags.id', $tag->id))
-            ->orderByDesc('view_count')
-            ->orderByDesc('published_at')
-            ->paginate($perPage);
+        $data = PortalCache::remember("tag:{$slug}:p{$page}:pp{$perPage}", 300, function () use ($slug, $perPage) {
+            $tag = Tag::query()->where('slug', $slug)->firstOrFail();
 
-        return response()->json([
-            'tag' => $tag,
-            'articles' => $articles,
-            'sidebar' => $this->buildSubpageSidebarPayload(),
-        ]);
+            $articles = Article::published()
+                ->cardSelect()
+                ->whereHas('tags', fn ($q) => $q->where('tags.id', $tag->id))
+                ->orderByDesc('view_count')
+                ->orderByDesc('published_at')
+                ->paginate($perPage);
+
+            return [
+                'tag' => $tag,
+                'articles' => $articles,
+            ];
+        });
+
+        $data['sidebar'] = $this->buildSubpageSidebarPayload();
+
+        return response()->json($data);
     }
 
     public function article(string $slug, Request $request): JsonResponse
     {
-        $article = Article::published()
-            ->with([
-                'category:id,name,slug,parent_id',
-                'category.parent:id,name,slug',
-                'author:id,username,display_name,avatar,bio',
-                'tags:id,name,slug',
-            ])
-            ->where('slug', $slug)
-            ->firstOrFail();
+        $data = PortalCache::remember("article:{$slug}", 300, function () use ($slug) {
+            $article = Article::published()
+                ->with([
+                    'category:id,name,slug,parent_id',
+                    'category.parent:id,name,slug',
+                    'author:id,username,display_name,avatar,bio',
+                    'tags:id,name,slug',
+                ])
+                ->where('slug', $slug)
+                ->firstOrFail();
 
-        if (! $request->boolean('skip_view')) {
-            DB::table('articles')->where('id', $article->id)->increment('view_count');
-            $article->refresh();
+            $approvedComments = Comment::query()
+                ->with(['member:id,full_name', 'admin:id,display_name'])
+                ->where('article_id', $article->id)
+                ->where('status', Comment::STATUS_APPROVED)
+                ->orderBy('created_at')
+                ->get();
+
+            $relatedArticles = Article::published()
+                ->cardSelect()
+                ->where('category_id', $article->category_id)
+                ->where('id', '!=', $article->id)
+                ->orderBy('category_order')
+                ->orderByDesc('view_count')
+                ->orderByDesc('published_at')
+                ->orderByDesc('id')
+                ->limit(4)
+                ->get();
+
+            $articleBottomBanners = Banner::activeAt()
+                ->where('position', 'article_bottom')
+                ->get();
+
+            return [
+                'article' => $article,
+                'tags' => $article->tags,
+                'comments' => ContentHelper::buildCommentTree($approvedComments),
+                'relatedArticles' => $relatedArticles,
+                'articleBottomBanners' => $articleBottomBanners,
+            ];
+        });
+
+        $articleId = (int) ($data['article']['id'] ?? 0);
+        if ($articleId > 0) {
+            $baseViews = (int) ($data['article']['view_count'] ?? 0);
+            $data['article']['view_count'] = $request->boolean('skip_view')
+                ? ArticleViewCounter::currentViews($articleId, $baseViews)
+                : ArticleViewCounter::recordView($articleId, $baseViews);
         }
 
-        $approvedComments = Comment::query()
-            ->with(['member:id,full_name', 'admin:id,display_name'])
-            ->where('article_id', $article->id)
-            ->where('status', Comment::STATUS_APPROVED)
-            ->orderBy('created_at')
-            ->get();
+        $data['sidebar'] = $this->buildSubpageSidebarPayload();
 
-        $relatedArticles = Article::published()
-            ->cardSelect()
-            ->where('category_id', $article->category_id)
-            ->where('id', '!=', $article->id)
-            ->orderBy('category_order')
-            ->orderByDesc('view_count')
-            ->orderByDesc('published_at')
-            ->orderByDesc('id')
-            ->limit(4)
-            ->get();
+        return response()->json($data);
+    }
 
-        $articleBottomBanners = Banner::activeAt()
-            ->where('position', 'article_bottom')
-            ->get();
+    public function trackArticleView(string $slug): JsonResponse
+    {
+        $meta = PortalCache::remember("article_meta:{$slug}", 300, function () use ($slug) {
+            $article = Article::published()
+                ->where('slug', $slug)
+                ->firstOrFail(['id', 'view_count']);
 
-        return response()->json([
-            'article' => $article,
-            'tags' => $article->tags,
-            'comments' => ContentHelper::buildCommentTree($approvedComments),
-            'relatedArticles' => $relatedArticles,
-            'articleBottomBanners' => $articleBottomBanners,
-            'sidebar' => $this->buildSubpageSidebarPayload(),
-        ]);
+            return [
+                'id' => (int) $article->id,
+                'view_count' => (int) $article->view_count,
+            ];
+        });
+
+        $views = ArticleViewCounter::recordView(
+            (int) ($meta['id'] ?? 0),
+            (int) ($meta['view_count'] ?? 0)
+        );
+
+        return response()->json(['view_count' => $views]);
     }
 
     public function search(Request $request): JsonResponse
     {
         $q = trim((string) ($request->query('query') ?? $request->query('q') ?? ''));
-        $perPage = min(max((int) $request->integer('per_page', 6), 1), 24);
+        $isSuggest = $request->boolean('suggest');
+        $perPage = min(max((int) $request->integer('per_page', $isSuggest ? 5 : 6), 1), 24);
 
         if ($q === '') {
-            return response()->json([
+            $empty = [
                 'query' => '',
                 'articles' => [
                     'data' => [],
@@ -243,8 +297,12 @@ class PublicPortalController extends Controller
                     'per_page' => $perPage,
                     'total' => 0,
                 ],
-                'sidebar' => $this->buildSubpageSidebarPayload(),
-            ]);
+            ];
+            if (! $isSuggest) {
+                $empty['sidebar'] = $this->buildSubpageSidebarPayload();
+            }
+
+            return response()->json($empty);
         }
 
         $qLimited = mb_substr($q, 0, 100);
@@ -260,7 +318,7 @@ class PublicPortalController extends Controller
                     ->query(fn ($builder) => $builder->published()->cardSelect())
                     ->paginate($perPage);
 
-                if ($meiliResult->total() === 0 && count(ArticleSearchHelper::tokenize($qLimited)) > 1) {
+                if (! $isSuggest && $meiliResult->total() === 0 && count(ArticleSearchHelper::tokenize($qLimited)) > 1) {
                     $meiliResult = Article::search($qLimited)
                         ->query(fn ($builder) => $builder->published()->cardSelect())
                         ->paginate($perPage);
@@ -278,9 +336,9 @@ class PublicPortalController extends Controller
         if ($articles === null) {
             // High-precision multi-token AND search with Vietnamese đ->d normalization & title-first ranking
             $strictQuery = Article::published()->cardSelect();
-            ArticleSearchHelper::applyRankedSearch($strictQuery, $qLimited, true, true);
+            ArticleSearchHelper::applyRankedSearch($strictQuery, $qLimited, ! $isSuggest, true);
             $strictResult = $strictQuery->orderByDesc('published_at')->paginate($perPage);
-            if ($strictResult->total() > 0) {
+            if ($strictResult->total() > 0 || $isSuggest) {
                 $articles = $strictResult;
             }
         }
@@ -306,11 +364,15 @@ class PublicPortalController extends Controller
             $articles = $broadQuery->orderByDesc('published_at')->paginate($perPage);
         }
 
-        return response()->json([
+        $payload = [
             'query' => $qLimited,
             'articles' => $articles,
-            'sidebar' => $this->buildSubpageSidebarPayload(),
-        ]);
+        ];
+        if (! $isSuggest) {
+            $payload['sidebar'] = $this->buildSubpageSidebarPayload();
+        }
+
+        return response()->json($payload);
     }
 
     public function storeComment(string $slug, Request $request): JsonResponse
@@ -353,6 +415,10 @@ class PublicPortalController extends Controller
                 'message' => $validator->errors()->first(),
                 'errors' => $validator->errors(),
             ], 422);
+        }
+
+        if (! $authUser && ($captchaErr = RecaptchaVerifier::verifyOrFail($request->input('recaptcha_token'), $request->ip()))) {
+            return $captchaErr;
         }
 
         $validated = $validator->validated();
@@ -510,87 +576,97 @@ class PublicPortalController extends Controller
 
     public function settings(): JsonResponse
     {
-        $settings = SiteSetting::query()
-            ->where('is_public', true)
-            ->pluck('setting_value', 'setting_key')
-            ->all();
+        $settings = PortalCache::remember('settings:public', 300, function () {
+            return SiteSetting::query()
+                ->where('is_public', true)
+                ->pluck('setting_value', 'setting_key')
+                ->all();
+        });
 
         return response()->json([
-            'settings' => $settings,
+            'settings' => array_merge(
+                is_array($settings) ? $settings : [],
+                RecaptchaVerifier::publicConfig(),
+                SupportChatBroadcast::publicConfig(),
+            ),
         ]);
     }
 
     private function getMenuCategories()
     {
-        $roots = Category::active()
-            ->whereNull('parent_id')
-            ->where('show_on_menu', true)
-            ->orderBy('display_order')
-            ->orderBy('id')
-            ->get(['id', 'parent_id', 'name', 'slug', 'display_order']);
+        return PortalCache::remember('menu_categories', 300, function () {
+            $roots = Category::active()
+                ->whereNull('parent_id')
+                ->where('show_on_menu', true)
+                ->orderBy('display_order')
+                ->orderBy('id')
+                ->get(['id', 'parent_id', 'name', 'slug', 'display_order']);
 
-        $childrenByParent = Category::active()
-            ->whereNotNull('parent_id')
-            ->where('show_on_menu', true)
-            ->orderBy('display_order')
-            ->orderBy('id')
-            ->get(['id', 'parent_id', 'name', 'slug', 'display_order'])
-            ->groupBy('parent_id');
+            $childrenByParent = Category::active()
+                ->whereNotNull('parent_id')
+                ->where('show_on_menu', true)
+                ->orderBy('display_order')
+                ->orderBy('id')
+                ->get(['id', 'parent_id', 'name', 'slug', 'display_order'])
+                ->groupBy('parent_id');
 
-        return $roots->map(function (Category $root) use ($childrenByParent) {
-            $children = $childrenByParent->get($root->id, collect())->values();
+            return $roots->map(function (Category $root) use ($childrenByParent) {
+                $children = $childrenByParent->get($root->id, collect())->values();
 
-            return [
-                'id' => (int) $root->id,
-                'name' => $root->name,
-                'slug' => $root->slug,
-                'display_order' => (int) $root->display_order,
-                'children' => $children->map(fn (Category $c) => [
-                    'id' => (int) $c->id,
-                    'name' => $c->name,
-                    'slug' => $c->slug,
-                    'display_order' => (int) $c->display_order,
-                ])->values(),
-            ];
-        })->values();
+                return [
+                    'id' => (int) $root->id,
+                    'name' => $root->name,
+                    'slug' => $root->slug,
+                    'display_order' => (int) $root->display_order,
+                    'children' => $children->map(fn (Category $c) => [
+                        'id' => (int) $c->id,
+                        'name' => $c->name,
+                        'slug' => $c->slug,
+                        'display_order' => (int) $c->display_order,
+                    ])->values(),
+                ];
+            })->values();
+        });
     }
 
     private function buildSubpageSidebarPayload(): array
     {
-        $now = now();
-        $featuredArticles = Article::published()
-            ->cardSelect()
-            ->where('is_featured', true)
-            ->orderBy('featured_order')
-            ->orderByDesc('view_count')
-            ->orderByDesc('published_at')
-            ->orderByDesc('id')
-            ->limit(6)
-            ->get();
+        return PortalCache::remember('sidebar', 300, function () {
+            $now = now();
+            $featuredArticles = Article::published()
+                ->cardSelect()
+                ->where('is_featured', true)
+                ->orderBy('featured_order')
+                ->orderByDesc('view_count')
+                ->orderByDesc('published_at')
+                ->orderByDesc('id')
+                ->limit(6)
+                ->get();
 
-        $latestArticles = Article::published()
-            ->cardSelect()
-            ->orderByDesc('published_at')
-            ->limit(6)
-            ->get();
+            $latestArticles = Article::published()
+                ->cardSelect()
+                ->orderByDesc('published_at')
+                ->limit(6)
+                ->get();
 
-        $latestVideoArticle = Article::published()
-            ->cardSelect()
-            ->whereNotNull('video_url')
-            ->where('video_url', '!=', '')
-            ->orderByDesc('published_at')
-            ->first();
+            $latestVideoArticle = Article::published()
+                ->cardSelect()
+                ->whereNotNull('video_url')
+                ->where('video_url', '!=', '')
+                ->orderByDesc('published_at')
+                ->first();
 
-        $sidebarBanners = Banner::activeAt($now)
-            ->where('position', 'sidebar_top')
-            ->limit(4)
-            ->get();
+            $sidebarBanners = Banner::activeAt($now)
+                ->where('position', 'sidebar_top')
+                ->limit(4)
+                ->get();
 
-        return [
-            'featuredArticles' => $featuredArticles,
-            'latestArticles' => $latestArticles,
-            'sidebarBanners' => $sidebarBanners,
-            'latestVideoArticle' => $latestVideoArticle,
-        ];
+            return [
+                'featuredArticles' => $featuredArticles,
+                'latestArticles' => $latestArticles,
+                'sidebarBanners' => $sidebarBanners,
+                'latestVideoArticle' => $latestVideoArticle,
+            ];
+        });
     }
 }

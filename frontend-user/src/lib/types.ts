@@ -16,8 +16,11 @@ export interface User {
   oauth_provider?: "google" | "facebook" | string | null;
   avatar_url?: string | null;
   phone?: string | null;
+  gender?: "male" | "female" | "other" | null;
   bio?: string | null;
   status: "active" | "locked" | "pending";
+  last_login_at?: string | null;
+  created_at?: string | null;
   role?: Role | null;
   roles?: Array<{ id: number; title: string; name: string; slug: string }>;
   permissions?: string[];

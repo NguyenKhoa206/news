@@ -3,7 +3,9 @@
 import React, { useState } from "react";
 import { clientApi, formatNewsDate } from "@/lib/api";
 import { useAuth } from "@/lib/auth-context";
+import { useSiteSettings } from "@/lib/settings-context";
 import type { CommentNode } from "@/lib/types";
+import { RecaptchaBox } from "./RecaptchaBox";
 
 interface CommentSectionProps {
   articleSlug: string;
@@ -16,10 +18,14 @@ function countCommentNodes(nodes: CommentNode[]): number {
 
 export function CommentSection({ articleSlug, initialComments }: CommentSectionProps) {
   const { user } = useAuth();
+  const settings = useSiteSettings();
+  const recaptchaSiteKey = settings.recaptcha_enabled === "1" ? (settings.recaptcha_site_key || "") : "";
   const totalCommentCount = countCommentNodes(initialComments);
   const [guestName, setGuestName] = useState("");
   const [guestEmail, setGuestEmail] = useState("");
   const [content, setContent] = useState("");
+  const [recaptchaToken, setRecaptchaToken] = useState("");
+  const [captchaReset, setCaptchaReset] = useState(0);
   const [replyTo, setReplyTo] = useState<CommentNode | null>(null);
   const [submitting, setSubmitting] = useState(false);
   const [feedback, setFeedback] = useState<{ type: "ok" | "err"; text: string } | null>(null);
@@ -36,6 +42,9 @@ export function CommentSection({ articleSlug, initialComments }: CommentSectionP
       if (!user) {
         payload.guest_name = guestName;
         payload.guest_email = guestEmail;
+        if (recaptchaSiteKey) {
+          payload.recaptcha_token = recaptchaToken;
+        }
       }
       const res = await clientApi<{ message: string }>(`/articles/${articleSlug}/comments`, {
         method: "POST",
@@ -54,6 +63,9 @@ export function CommentSection({ articleSlug, initialComments }: CommentSectionP
         text: err instanceof Error ? err.message : "Gửi bình luận thất bại.",
       });
     } finally {
+      if (!user && recaptchaSiteKey) {
+        setCaptchaReset((n) => n + 1);
+      }
       setSubmitting(false);
     }
   };
@@ -102,19 +114,19 @@ export function CommentSection({ articleSlug, initialComments }: CommentSectionP
   );
 
   return (
-    <div className="mt-[30px]">
+    <div className="mt-[24px] bg-white rounded-2xl border border-[#e2e8f0] p-[22px] sm:p-[30px]">
       {initialComments.length > 0 && (
-        <div id="article-comments" className="mb-[30px]">
-          <h3 className="text-[18px] font-bold text-[#0c0c0c] mb-[20px]">
-            Bình luận ({totalCommentCount})
+        <div id="article-comments" className="mb-[28px]">
+          <h3 className="title-module-main">
+            <span>Bình luận ({totalCommentCount})</span>
           </h3>
           {initialComments.map((c) => renderComment(c))}
         </div>
       )}
 
       <div>
-        <h3 id="comment-form-heading" className="text-[24px] font-bold text-[#0c0c0c] m-0 mb-[10px]">
-          Viết bình luận của bạn:
+        <h3 id="comment-form-heading" className="text-[20px] font-bold text-[#0f172a] m-0 mb-[10px]">
+          Viết bình luận của bạn
         </h3>
 
         {replyTo && (
@@ -142,6 +154,8 @@ export function CommentSection({ articleSlug, initialComments }: CommentSectionP
           {!user && (
             <div className="grid grid-cols-1 md:grid-cols-2 gap-x-[30px] gap-y-[15px] mb-[15px]">
               <input
+                id="comment-guest-name"
+                name="guest_name"
                 type="text"
                 required
                 value={guestName}
@@ -150,6 +164,8 @@ export function CommentSection({ articleSlug, initialComments }: CommentSectionP
                 className="newsup-input"
               />
               <input
+                id="comment-guest-email"
+                name="guest_email"
                 type="email"
                 required
                 value={guestEmail}
@@ -162,6 +178,8 @@ export function CommentSection({ articleSlug, initialComments }: CommentSectionP
 
           <div className="mb-[15px]">
             <textarea
+              id="comment-content"
+              name="content"
               rows={6}
               required
               value={content}
@@ -170,6 +188,14 @@ export function CommentSection({ articleSlug, initialComments }: CommentSectionP
               className="newsup-input min-h-[148px]"
             />
           </div>
+
+          {!user && recaptchaSiteKey && (
+            <RecaptchaBox
+              siteKey={recaptchaSiteKey}
+              onTokenChange={setRecaptchaToken}
+              resetSignal={captchaReset}
+            />
+          )}
 
           <button type="submit" disabled={submitting} className="btn-newsup-primary">
             {submitting ? "Đang gửi..." : "Gửi bình luận"}

@@ -9,11 +9,13 @@
         "php": "^8.2",
         "http-interop/http-factory-guzzle": "*",
         "laravel/framework": "^12.0",
+        "laravel/reverb": "*",
         "laravel/sanctum": "^4.0",
         "laravel/scout": "*",
         "laravel/socialite": "*",
         "laravel/tinker": "^2.10.1",
-        "meilisearch/meilisearch-php": "*"
+        "meilisearch/meilisearch-php": "*",
+        "predis/predis": "^3.8"
     },
     "require-dev": {
         "fakerphp/faker": "^1.23",

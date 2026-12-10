@@ -76,6 +76,7 @@ export interface MemberItem {
   mem_code: string;
   email: string;
   full_name: string;
+  oauth_provider?: "google" | "facebook" | string | null;
   avatar?: string | null;
   phone?: string | null;
   gender?: "male" | "female" | "other" | null;

@@ -74,6 +74,7 @@ class Member extends Authenticatable
             'bio' => $this->bio,
             'status' => $this->status,
             'last_login_at' => $this->last_login_at?->toIso8601String(),
+            'created_at' => $this->created_at?->toIso8601String(),
             'role' => [
                 'id' => 0,
                 'code' => 'member',

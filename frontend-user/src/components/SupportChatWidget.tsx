@@ -3,10 +3,20 @@
 import React, { useCallback, useEffect, useRef, useState } from "react";
 import { clientApi } from "@/lib/api";
 import { useAuth } from "@/lib/auth-context";
+import { useCookieConsent } from "@/components/CookieConsent";
+import {
+  hasCookiePermission,
+  readCookie,
+  SUPPORT_VISITOR_COOKIE,
+  writeCookie,
+} from "@/lib/cookies";
+import { getUserReverbEcho } from "@/lib/echo";
+import { useSiteSettings } from "@/lib/settings-context";
 
 interface ChatConversation {
   id: number;
   visitor_token: string;
+  socket_channel?: string | null;
   sender_name: string;
   sender_email?: string | null;
   status: "open" | "closed";
@@ -34,24 +44,6 @@ interface ChatPayload {
 const VISITOR_TOKEN_KEY = "newsup_support_visitor_token";
 const VISITOR_COOKIE_TTL_SECONDS = 86400;
 
-function readCookie(name: string): string {
-  if (typeof document === "undefined") return "";
-  const prefix = `${name}=`;
-  const parts = document.cookie.split("; ");
-  for (const part of parts) {
-    if (part.startsWith(prefix)) {
-      return decodeURIComponent(part.slice(prefix.length));
-    }
-  }
-  return "";
-}
-
-function writeCookie(name: string, value: string, maxAgeSeconds: number): void {
-  if (typeof document === "undefined") return;
-  const secureFlag = window.location.protocol === "https:" ? "; Secure" : "";
-  document.cookie = `${name}=${encodeURIComponent(value)}; Max-Age=${maxAgeSeconds}; Path=/; SameSite=Lax${secureFlag}`;
-}
-
 function formatChatTime(iso?: string | null): string {
   if (!iso) return "";
   const d = new Date(iso);
@@ -61,7 +53,10 @@ function formatChatTime(iso?: string | null): string {
 
 export function SupportChatWidget() {
   const { user } = useAuth();
+  const { consent } = useCookieConsent();
+  const canPersistCookie = Boolean(consent?.functional);
   const isMember = Boolean(user && user.account_type !== "admin");
+  const sessionVisitorTokenRef = useRef("");
 
   const [open, setOpen] = useState(false);
   const [conversation, setConversation] = useState<ChatConversation | null>(null);
@@ -122,13 +117,30 @@ export function SupportChatWidget() {
     };
   }, []);
 
-  const getVisitorToken = () => {
+  useEffect(() => {
+    if (canPersistCookie && sessionVisitorTokenRef.current) {
+      writeCookie(
+        SUPPORT_VISITOR_COOKIE,
+        sessionVisitorTokenRef.current,
+        VISITOR_COOKIE_TTL_SECONDS
+      );
+    }
+  }, [canPersistCookie]);
+
+  const getVisitorToken = useCallback(() => {
     if (typeof window === "undefined") return "";
+    if (!hasCookiePermission("functional")) {
+      return sessionVisitorTokenRef.current;
+    }
     const fromCookie = readCookie(VISITOR_TOKEN_KEY);
-    if (fromCookie) return fromCookie;
+    if (fromCookie) {
+      sessionVisitorTokenRef.current = fromCookie;
+      return fromCookie;
+    }
     try {
       const legacy = window.localStorage.getItem(VISITOR_TOKEN_KEY) || "";
       if (legacy) {
+        sessionVisitorTokenRef.current = legacy;
         writeCookie(VISITOR_TOKEN_KEY, legacy, VISITOR_COOKIE_TTL_SECONDS);
         window.localStorage.removeItem(VISITOR_TOKEN_KEY);
         return legacy;
@@ -136,8 +148,8 @@ export function SupportChatWidget() {
     } catch {
       // Bỏ qua nếu localStorage bị chặn
     }
-    return "";
-  };
+    return sessionVisitorTokenRef.current;
+  }, []);
 
   const loadChat = useCallback(
     async (markRead: boolean) => {
@@ -163,7 +175,7 @@ export function SupportChatWidget() {
         // Keep current messages on transient fetch failures
       }
     },
-    [isMember]
+    [isMember, getVisitorToken]
   );
 
   useEffect(() => {
@@ -178,8 +190,39 @@ export function SupportChatWidget() {
     };
   }, [loadChat, open]);
 
+  const settings = useSiteSettings();
+  const reverbKey = settings.reverb_enabled === "1" ? (settings.reverb_key || "") : "";
+  const socketChannel = conversation?.socket_channel || "";
+  const openRef = useRef(open);
+
   useEffect(() => {
-    const intervalMs = open ? 4000 : 15000;
+    openRef.current = open;
+  }, [open]);
+
+  useEffect(() => {
+    if (!reverbKey || !socketChannel) return;
+    const parsedPort = Number(settings.reverb_port || "8080");
+    const echo = getUserReverbEcho({
+      key: reverbKey,
+      host: settings.reverb_host || undefined,
+      port: Number.isFinite(parsedPort) && parsedPort > 0 ? parsedPort : 8080,
+      scheme: settings.reverb_scheme || undefined,
+    });
+    if (!echo) return;
+
+    const channel = echo.channel(socketChannel);
+    channel.listen(".support.updated", () => {
+      void loadChat(openRef.current);
+    });
+
+    return () => {
+      channel.stopListening(".support.updated");
+      echo.leaveChannel(socketChannel);
+    };
+  }, [reverbKey, socketChannel, settings.reverb_host, settings.reverb_port, settings.reverb_scheme, loadChat]);
+
+  useEffect(() => {
+    const intervalMs = reverbKey ? 30000 : open ? 4000 : 15000;
     const timer = window.setInterval(() => {
       if (document.visibilityState === "hidden") return;
       if (!open && !isMember && !getVisitorToken()) return;
@@ -187,7 +230,7 @@ export function SupportChatWidget() {
     }, intervalMs);
 
     return () => window.clearInterval(timer);
-  }, [open, isMember, loadChat]);
+  }, [open, isMember, reverbKey, loadChat, getVisitorToken]);
 
   useEffect(() => {
     if (!open) return;
@@ -248,7 +291,10 @@ export function SupportChatWidget() {
         body: requestBody,
       });
       if (res.conversation?.visitor_token && typeof window !== "undefined") {
-        writeCookie(VISITOR_TOKEN_KEY, res.conversation.visitor_token, VISITOR_COOKIE_TTL_SECONDS);
+        sessionVisitorTokenRef.current = res.conversation.visitor_token;
+        if (hasCookiePermission("functional")) {
+          writeCookie(VISITOR_TOKEN_KEY, res.conversation.visitor_token, VISITOR_COOKIE_TTL_SECONDS);
+        }
       }
       setConversation(res.conversation);
       setMessages(res.messages ?? []);

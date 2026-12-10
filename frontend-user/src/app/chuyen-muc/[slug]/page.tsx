@@ -4,7 +4,7 @@ import { fetchServerJson } from "@/lib/api";
 import type { ArticleCard, Category, Paginated, SubpageSidebarPayload } from "@/lib/types";
 import { CategoryPageView } from "@/components/CategoryPageView";
 
-export const dynamic = "force-dynamic";
+export const revalidate = 60;
 
 interface CategoryResponse {
   category: Category;
@@ -25,8 +25,14 @@ export default async function CategoryAliasPage({
   const page = Math.max(Number(sp.page || 1) || 1, 1);
 
   const [menuRes, catData] = await Promise.all([
-    fetchServerJson<{ categories: Category[] }>("/categories"),
-    fetchServerJson<CategoryResponse>(`/categories/${encodeURIComponent(slug)}?page=${page}`),
+    fetchServerJson<{ categories: Category[] }>("/categories", {
+      revalidate: 60,
+      tags: ["portal", "categories"],
+    }),
+    fetchServerJson<CategoryResponse>(`/categories/${encodeURIComponent(slug)}?page=${page}`, {
+      revalidate: 60,
+      tags: ["portal", `category:${slug}`],
+    }),
   ]);
 
   if (!catData) {

@@ -1,25 +1,27 @@
 import type { Metadata } from "next";
-import { Open_Sans, Roboto_Condensed } from "next/font/google";
+import { Suspense } from "react";
+import { Be_Vietnam_Pro, Source_Serif_4 } from "next/font/google";
 import "./globals.css";
 import { fetchServerJson } from "@/lib/api";
 import { AuthProvider } from "@/lib/auth-context";
 import { SiteSettingsProvider } from "@/lib/settings-context";
 import { ResponsiveDemoBar } from "@/components/ResponsiveDemoBar";
+import { RouteProgressBar } from "@/components/RouteProgressBar";
 import { SupportChatWidget } from "@/components/SupportChatWidget";
+import { CookieConsentProvider } from "@/components/CookieConsent";
 
-export const dynamic = "force-dynamic";
-
-const openSans = Open_Sans({
+const beVietnamPro = Be_Vietnam_Pro({
   subsets: ["latin", "vietnamese"],
-  weight: ["400", "600", "700"],
-  variable: "--font-open-sans",
+  weight: ["400", "500", "600", "700", "800"],
+  variable: "--font-sans",
   display: "swap",
 });
 
-const robotoCondensed = Roboto_Condensed({
+const sourceSerif = Source_Serif_4({
   subsets: ["latin", "vietnamese"],
-  weight: ["400", "700"],
-  variable: "--font-roboto-condensed",
+  weight: ["400", "600", "700"],
+  style: ["normal", "italic"],
+  variable: "--font-serif",
   display: "swap",
 });
 
@@ -33,22 +35,30 @@ export default async function RootLayout({
 }: Readonly<{
   children: React.ReactNode;
 }>) {
-  const settingsRes = await fetchServerJson<{ settings?: Record<string, string | null> }>("/settings");
+  const settingsRes = await fetchServerJson<{ settings?: Record<string, string | null> }>("/settings", {
+    revalidate: 60,
+    tags: ["portal", "settings"],
+  });
 
   return (
     <html
       lang="vi"
-      className={`${openSans.variable} ${robotoCondensed.variable}`}
+      className={`${beVietnamPro.variable} ${sourceSerif.variable}`}
       suppressHydrationWarning
     >
       <body suppressHydrationWarning>
         <SiteSettingsProvider initialSettings={settingsRes?.settings ?? {}}>
-          <AuthProvider>
-            <ResponsiveDemoBar>
-              {children}
-              <SupportChatWidget />
-            </ResponsiveDemoBar>
-          </AuthProvider>
+          <CookieConsentProvider>
+            <AuthProvider>
+              <Suspense fallback={null}>
+                <RouteProgressBar />
+              </Suspense>
+              <ResponsiveDemoBar>
+                {children}
+                <SupportChatWidget />
+              </ResponsiveDemoBar>
+            </AuthProvider>
+          </CookieConsentProvider>
         </SiteSettingsProvider>
       </body>
     </html>

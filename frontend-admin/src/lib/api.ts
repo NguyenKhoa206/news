@@ -1,5 +1,27 @@
 const LEGACY_TOKEN_KEY = "newsup_cms_token";
+export const ADMIN_HINT_COOKIE = "newsup_cms_logged_in";
 let sessionActive = false;
+
+export function readCookie(name: string): string {
+  if (typeof document === "undefined") return "";
+  const prefix = `${name}=`;
+  for (const part of document.cookie.split("; ")) {
+    if (part.startsWith(prefix)) {
+      try {
+        return decodeURIComponent(part.slice(prefix.length));
+      } catch {
+        return part.slice(prefix.length);
+      }
+    }
+  }
+  return "";
+}
+
+export function clearAdminHintCookie(): void {
+  if (typeof document === "undefined") return;
+  const secureFlag = window.location.protocol === "https:" ? "; Secure" : "";
+  document.cookie = `${ADMIN_HINT_COOKIE}=; Max-Age=0; Path=/; SameSite=Lax${secureFlag}`;
+}
 
 const getCache = new Map<string, { data: unknown; ts: number }>();
 const inflightGet = new Map<string, Promise<unknown>>();
@@ -31,6 +53,9 @@ export function setSessionActive(active: boolean): void {
   clearAdminApiCache();
   sessionActive = active;
   clearLegacyStoredToken();
+  if (!active) {
+    clearAdminHintCookie();
+  }
 }
 
 export function formatDateTime(iso?: string | null): string {
@@ -43,6 +68,20 @@ export function formatDateTime(iso?: string | null): string {
   const hh = String(d.getHours()).padStart(2, "0");
   const min = String(d.getMinutes()).padStart(2, "0");
   return `${dd}/${mm}/${yyyy} ${hh}:${min}`;
+}
+
+export function getVisibleMemberEmail(email?: string | null): string | null {
+  const trimmed = (email || "").trim();
+  if (!trimmed || trimmed.endsWith("@social.newsup.local")) {
+    return null;
+  }
+  return trimmed;
+}
+
+export function getSocialProviderLabel(provider?: string | null): string | null {
+  if (provider === "facebook") return "Facebook";
+  if (provider === "google") return "Google";
+  return null;
 }
 
 export function toDatetimeLocalValue(iso?: string | null): string {
@@ -120,6 +159,7 @@ export async function adminApi<T>(
 const ROUTE_PREFETCH_ENDPOINTS: Record<string, string[]> = {
   "/": ["/admin/dashboard"],
   "/articles": ["/admin/articles/placement", "/admin/articles?page=1&per_page=20", "/admin/categories"],
+  "/rss-sources": ["/admin/rss-sources"],
   "/categories": ["/admin/categories"],
   "/tags": ["/admin/tags"],
   "/comments": ["/admin/comments?page=1&per_page=15"],

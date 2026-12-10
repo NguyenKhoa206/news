@@ -5,6 +5,7 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useAuth } from "@/lib/auth-context";
 import { useSiteSettings } from "@/lib/settings-context";
+import { HeaderSearch } from "@/components/HeaderSearch";
 import type { Category } from "@/lib/types";
 
 interface SiteHeaderProps {
@@ -19,9 +20,21 @@ export function SiteHeader({ menuCategories }: SiteHeaderProps) {
   const { user, logout, loading } = useAuth();
   const settings = useSiteSettings();
   const [mobileOpen, setMobileOpen] = useState(false);
+  const [mobileSearchOpen, setMobileSearchOpen] = useState(false);
   const [manualNav, setManualNav] = useState<{ path: string; offset: number } | null>(null);
   const customLogo = (settings.site_logo || "").trim();
   const logoSrc = customLogo || "/images/logo.png";
+  const todayLabel = useSyncExternalStore(
+    subscribeNoop,
+    () =>
+      new Intl.DateTimeFormat("vi-VN", {
+        weekday: "long",
+        day: "2-digit",
+        month: "2-digit",
+        year: "numeric",
+      }).format(new Date()),
+    () => ""
+  );
   const cmsUrl = useSyncExternalStore(
     subscribeNoop,
     () => `${window.location.protocol}//${window.location.hostname}:5173`,
@@ -60,39 +73,43 @@ export function SiteHeader({ menuCategories }: SiteHeaderProps) {
     <>
       {/* Topbar .htop */}
       <div className="htop">
-        <div className="newsup-container flex flex-wrap items-center justify-between gap-y-1">
-          <div className="hidden md:flex items-center">
+        <div className="newsup-container flex items-center justify-between gap-2">
+          <div className="hidden md:flex items-center whitespace-nowrap">
+            {todayLabel && (
+              <span className="mr-6 inline-flex items-center gap-1.5 text-[12px] font-medium text-[#64748b] capitalize">
+                <span className="w-1.5 h-1.5 rounded-full bg-[#32c997]" />
+                {todayLabel}
+              </span>
+            )}
             <Link href="/" className="topbar-mn">
-              TRANG CHỦ
+              Trang chủ
             </Link>
             <Link href="/tin-tuc" className="topbar-mn">
-              TIN TỨC
+              Tin tức
             </Link>
             <Link href="/tin-the-thao" className="topbar-mn">
-              THỂ THAO
-            </Link>
-            <Link href="/search" className="topbar-mn">
-              TÌM KIẾM
+              Thể thao
             </Link>
           </div>
 
-          <div className="accoutlink ml-auto flex items-center gap-2">
+          <div className="accoutlink ml-auto flex items-center gap-2.5">
             {loading ? (
               <span>...</span>
             ) : user ? (
               <>
-                <Link href="/account">{user.full_name}</Link>
-                <span>/</span>
+                <Link href="/account" className="inline-flex items-center gap-1.5 font-semibold text-[#0f172a]">
+                  <span className="w-5 h-5 rounded-full bg-[#32c997] text-white text-[11px] font-bold inline-flex items-center justify-center">
+                    {user.full_name.charAt(0).toUpperCase()}
+                  </span>
+                  <span>{user.full_name}</span>
+                </Link>
+                <span className="text-[#cbd5e1]">/</span>
                 {isStaff && (
                   <>
-                    <a
-                      href={cmsUrl}
-                      target="_blank"
-                      rel="noreferrer"
-                    >
+                    <a href={cmsUrl} target="_blank" rel="noreferrer">
                       Quản trị CMS
                     </a>
-                    <span>/</span>
+                    <span className="text-[#cbd5e1]">/</span>
                   </>
                 )}
                 <button type="button" onClick={() => void logout()}>
@@ -102,25 +119,27 @@ export function SiteHeader({ menuCategories }: SiteHeaderProps) {
             ) : (
               <>
                 <Link href="/account/login">Đăng nhập</Link>
-                <span>/</span>
-                <Link href="/account/register">Đăng ký</Link>
+                <span className="text-[#cbd5e1]">/</span>
+                <Link href="/account/register" className="text-[#169c70] font-semibold">
+                  Đăng ký
+                </Link>
               </>
             )}
           </div>
         </div>
       </div>
 
-      {/* Main Header 96px */}
+      {/* Main Sticky Header */}
       <header className="site-header">
-        <div className="newsup-container h-full flex items-center justify-between relative">
+        <div className="newsup-container h-full flex items-center justify-between gap-3 relative">
           {/* Mobile menu toggle (< 1200px) */}
           <button
             type="button"
             aria-label="Mở menu danh mục"
             onClick={() => setMobileOpen(true)}
-            className="xl:hidden text-[#333333] p-1 cursor-pointer bg-transparent border-0"
+            className="xl:hidden text-[#1e293b] p-2 rounded-lg hover:bg-slate-100 cursor-pointer bg-transparent border-0"
           >
-            <svg width="24" height="24" viewBox="0 0 24 24" fill="currentColor">
+            <svg width="22" height="22" viewBox="0 0 24 24" fill="currentColor">
               <path d="M3 6h18v2H3V6zm0 5h18v2H3v-2zm0 5h18v2H3v-2z" />
             </svg>
           </button>
@@ -134,13 +153,24 @@ export function SiteHeader({ menuCategories }: SiteHeaderProps) {
             />
           </Link>
 
-          {/* Spacer mobile balance */}
-          <div className="w-[32px] xl:hidden" />
+          {/* Mobile Search toggle */}
+          <button
+            type="button"
+            aria-label="Tìm kiếm"
+            aria-expanded={mobileSearchOpen}
+            onClick={() => setMobileSearchOpen((v) => !v)}
+            className="xl:hidden text-[#1e293b] p-2 rounded-lg hover:bg-slate-100 bg-transparent border-0 cursor-pointer"
+          >
+            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2">
+              <circle cx="11" cy="11" r="7" />
+              <path d="M20 20l-3.5-3.5" strokeLinecap="round" />
+            </svg>
+          </button>
 
-          {/* Desktop 6-item Nav (Trang chủ + tối đa 5 chuyên mục; tự hiện nút điều hướng khi > 5 chuyên mục) */}
-          <nav className="hidden xl:flex items-center h-full" aria-label="Menu chính">
-            <ul className="flex items-center m-0 p-0 list-none h-full">
-              <li className={`header-nav-item relative h-full ${isActivePath("/") ? "active" : ""}`}>
+          {/* Desktop Nav + Quick Search */}
+          <nav className="hidden xl:flex items-center gap-2 min-w-0" aria-label="Menu chính">
+            <ul className="flex items-center gap-1 m-0 p-0 list-none">
+              <li className={`header-nav-item relative ${isActivePath("/") ? "active" : ""}`}>
                 <Link href="/" className="header-nav-link">
                   Trang chủ
                 </Link>
@@ -152,13 +182,13 @@ export function SiteHeader({ menuCategories }: SiteHeaderProps) {
                 return (
                   <li
                     key={cat.id}
-                    className={`header-nav-item relative h-full ml-[1px] ${isActivePath(href) ? "active" : ""}`}
+                    className={`header-nav-item relative ${isActivePath(href) ? "active" : ""}`}
                   >
                     <Link href={href} className="header-nav-link">
                       {cat.name}
                     </Link>
                     {hasChildren && (
-                      <ul className="header-dropdown m-0 p-0 list-none">
+                      <ul className="header-dropdown m-0 list-none">
                         {cat.children!.map((sub) => (
                           <li key={sub.id}>
                             <Link href={`/${sub.slug}`}>{sub.name}</Link>
@@ -172,7 +202,7 @@ export function SiteHeader({ menuCategories }: SiteHeaderProps) {
             </ul>
 
             {hasMoreNav && (
-              <div className="flex items-center gap-[4px] ml-[10px] shrink-0">
+              <div className="flex items-center gap-1 ml-1 shrink-0">
                 <button
                   type="button"
                   aria-label="Chuyên mục trước"
@@ -181,7 +211,7 @@ export function SiteHeader({ menuCategories }: SiteHeaderProps) {
                   onClick={() =>
                     setManualNav({ path: pathname, offset: Math.max(0, catOffset - 1) })
                   }
-                  className="w-[28px] h-[30px] flex items-center justify-center border border-[#e8ecf0] bg-[#ffffff] text-[#333333] text-[15px] leading-none font-bold cursor-pointer transition-colors hover:bg-[#32c997] hover:text-[#ffffff] hover:border-[#32c997] disabled:opacity-35 disabled:cursor-not-allowed disabled:hover:bg-[#ffffff] disabled:hover:text-[#333333] disabled:hover:border-[#e8ecf0]"
+                  className="w-[28px] h-[30px] rounded-md flex items-center justify-center border border-[#e2e8f0] bg-[#ffffff] text-[#334155] text-[15px] leading-none font-bold cursor-pointer transition-colors hover:bg-[#32c997] hover:text-[#ffffff] hover:border-[#32c997] disabled:opacity-35 disabled:cursor-not-allowed"
                 >
                   ‹
                 </button>
@@ -193,14 +223,26 @@ export function SiteHeader({ menuCategories }: SiteHeaderProps) {
                   onClick={() =>
                     setManualNav({ path: pathname, offset: Math.min(maxCatOffset, catOffset + 1) })
                   }
-                  className="w-[28px] h-[30px] flex items-center justify-center border border-[#e8ecf0] bg-[#ffffff] text-[#333333] text-[15px] leading-none font-bold cursor-pointer transition-colors hover:bg-[#32c997] hover:text-[#ffffff] hover:border-[#32c997] disabled:opacity-35 disabled:cursor-not-allowed disabled:hover:bg-[#ffffff] disabled:hover:text-[#333333] disabled:hover:border-[#e8ecf0]"
+                  className="w-[28px] h-[30px] rounded-md flex items-center justify-center border border-[#e2e8f0] bg-[#ffffff] text-[#334155] text-[15px] leading-none font-bold cursor-pointer transition-colors hover:bg-[#32c997] hover:text-[#ffffff] hover:border-[#32c997] disabled:opacity-35 disabled:cursor-not-allowed"
                 >
                   ›
                 </button>
               </div>
             )}
+
+            <HeaderSearch id="header-quick-search" />
           </nav>
         </div>
+        {mobileSearchOpen && (
+          <div className="xl:hidden border-t border-[#e2e8f0] bg-white px-4 py-2.5">
+            <HeaderSearch
+              id="header-mobile-search"
+              fullWidth
+              autoFocus
+              onNavigate={() => setMobileSearchOpen(false)}
+            />
+          </div>
+        )}
       </header>
 
       {/* Mobile Slide Drawer #mySidenav */}

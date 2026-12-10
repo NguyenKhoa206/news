@@ -8,16 +8,100 @@ export function formatNewsDate(iso?: string | null): string {
   return `${dd}/${mm}/${yyyy}`;
 }
 
+export function enhanceArticleHtml(html: string): string {
+  if (!html) return "";
+  let imgIndex = 0;
+  return html.replace(/<img\b([^>]*)>/gi, (full, rawAttrs: string) => {
+    const idx = imgIndex++;
+    let attrs = rawAttrs;
+    if (!/\bdecoding\s*=/i.test(attrs)) {
+      attrs += ' decoding="async"';
+    }
+    if (idx === 0) {
+      if (!/\bfetchpriority\s*=/i.test(attrs)) {
+        attrs += ' fetchpriority="high"';
+      }
+    } else if (!/\bloading\s*=/i.test(attrs)) {
+      attrs += ' loading="lazy"';
+    }
+    return `<img${attrs}>`;
+  });
+}
+
+export async function getPrewarmSlugs({
+  includeCategories = true,
+  limit = 25,
+}: {
+  includeCategories?: boolean;
+  limit?: number;
+} = {}): Promise<Array<{ slug: string }>> {
+  const home = await fetchServerJson<{
+    menuCategories?: Array<{ slug: string; children?: Array<{ slug: string }> }>;
+    heroArticles?: Array<{ slug: string }>;
+    homeSections?: Array<{ articles?: Array<{ slug: string }> }>;
+    hotArticles?: Array<{ slug: string }>;
+    latestArticles?: Array<{ slug: string }>;
+  }>("/home", { revalidate: false });
+
+  if (!home) return [];
+
+  const slugs = new Set<string>();
+  const addSlug = (slug?: string) => {
+    if (slug && slugs.size < limit) {
+      slugs.add(slug);
+    }
+  };
+
+  if (includeCategories) {
+    for (const cat of home.menuCategories ?? []) {
+      addSlug(cat.slug);
+      for (const child of cat.children ?? []) {
+        addSlug(child.slug);
+      }
+    }
+  }
+
+  for (const art of home.heroArticles ?? []) addSlug(art.slug);
+  for (const art of home.hotArticles ?? []) addSlug(art.slug);
+  for (const art of home.latestArticles ?? []) addSlug(art.slug);
+  for (const sec of home.homeSections ?? []) {
+    for (const art of sec.articles ?? []) addSlug(art.slug);
+  }
+
+  return Array.from(slugs, (slug) => ({ slug }));
+}
+
 export function serverApiBase(): string {
   return (process.env.API_INTERNAL_URL || "http://127.0.0.1:8000").replace(/\/$/, "");
 }
 
-export async function fetchServerJson<T>(path: string): Promise<T | null> {
+export interface ServerFetchOptions {
+  revalidate?: number | false;
+  tags?: string[];
+}
+
+export async function fetchServerJson<T>(
+  path: string,
+  options: ServerFetchOptions = {}
+): Promise<T | null> {
+  const { revalidate = 60, tags } = options;
+
   try {
-    const res = await fetch(`${serverApiBase()}/api/v1${path}`, {
-      cache: "no-store",
-      headers: { Accept: "application/json" },
-    });
+    const fetchInit: RequestInit & { next?: { revalidate?: number; tags?: string[] } } =
+      revalidate === false
+        ? {
+            cache: "no-store",
+            headers: { Accept: "application/json" },
+          }
+        : {
+            next: {
+              revalidate,
+              tags: tags && tags.length > 0 ? tags : ["portal"],
+            },
+            headers: { Accept: "application/json" },
+          };
+
+    const res = await fetch(`${serverApiBase()}/api/v1${path}`, fetchInit);
     if (!res.ok) {
       return null;
     }

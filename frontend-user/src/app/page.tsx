@@ -6,10 +6,13 @@ import { HeroSection } from "@/components/HeroSection";
 import { HomeSections } from "@/components/HomeSections";
 import { SiteFooter } from "@/components/SiteFooter";
 
-export const dynamic = "force-dynamic";
+export const revalidate = 60;
 
 export default async function HomePage() {
-  const data = await fetchServerJson<HomePayload>("/home");
+  const data = await fetchServerJson<HomePayload>("/home", {
+    revalidate: 60,
+    tags: ["portal", "home"],
+  });
 
   if (!data) {
     return (
@@ -27,9 +30,9 @@ export default async function HomePage() {
       <SiteHeader menuCategories={data.menuCategories} />
       <main>
         {data.banners.header_top.length > 0 && (
-          <div className="newsup-container mb-[20px]">
+          <div className="newsup-container pt-[20px]">
             {data.banners.header_top.map((b) => (
-              <a key={b.id} href={b.target_url || "#"} className="block">
+              <a key={b.id} href={b.target_url || "#"} className="block rounded-2xl overflow-hidden border border-[#e2e8f0]">
                 <img src={b.image_url} alt={b.title} className="w-full max-h-[120px] object-cover block" />
               </a>
             ))}

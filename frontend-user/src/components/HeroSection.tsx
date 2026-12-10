@@ -34,11 +34,11 @@ export function HeroSection({ heroArticles }: { heroArticles: ArticleCard[] }) {
   const currentSlide = slides[active] ?? slides[0];
 
   return (
-    <section className="mb-[30px]">
+    <section className="pt-[24px] mb-[36px]">
       <div className="newsup-container">
-        <div className="flex flex-col lg:flex-row">
-          {/* Left 8 cols: Slider (785px x 628px) */}
-          <div className="w-full lg:w-[66.6667%] lg:pr-0 relative overflow-hidden bg-[#222222] h-[360px] sm:h-[460px] lg:h-[628px]">
+        <div className="flex flex-col lg:flex-row gap-[12px]">
+          {/* Left 8 cols: Featured Spotlight Slider */}
+          <div className="group w-full lg:w-[66.6667%] relative overflow-hidden rounded-2xl bg-[#0f172a] h-[360px] sm:h-[460px] lg:h-[580px] shadow-md">
             {currentSlide && (
               <div className="relative w-full h-full">
                 <Link href={`/${currentSlide.slug}`} title={currentSlide.title} className="block w-full h-full">
@@ -46,68 +46,75 @@ export function HeroSection({ heroArticles }: { heroArticles: ArticleCard[] }) {
                     <img
                       src={currentSlide.thumbnail_url}
                       alt={currentSlide.title}
-                      className="w-full h-full object-cover block"
+                      fetchPriority="high"
+                      decoding="async"
+                      className="w-full h-full object-cover block transition-transform duration-500 group-hover:scale-[1.03]"
                     />
                   ) : (
-                    <div className="w-full h-full bg-[#333333]" />
+                    <div className="w-full h-full bg-[#1e293b]" />
                   )}
                 </Link>
+                <div className="hero-scrim" />
 
                 <div className="hero-entry">
                   {currentSlide.category && (
-                    <Link href={`/${currentSlide.category.slug}`} className="hero-category block">
+                    <Link href={`/${currentSlide.category.slug}`} className="hero-category">
                       {currentSlide.category.name}
                     </Link>
                   )}
-                  <h3 className="m-0 my-[9px] mb-[12px] text-[22px] leading-[28px] lg:text-[40px] lg:leading-[46px]">
+                  <h2 className="m-0 mt-3 mb-2.5 text-[22px] leading-[30px] lg:text-[34px] lg:leading-[43px] tracking-[-0.02em]">
                     <Link
                       href={`/${currentSlide.slug}`}
-                      className="text-[#ffffff] hover:text-[#32c997] font-semibold"
+                      className="text-[#ffffff] hover:text-[#32c997] font-bold"
                     >
                       {currentSlide.title}
                     </Link>
-                  </h3>
+                  </h2>
+                  {currentSlide.summary && (
+                    <p className="hidden sm:block text-white/80 text-[14px] leading-[22px] max-w-[640px] text2line mb-2">
+                      {currentSlide.summary}
+                    </p>
+                  )}
                   <span className="hero-time block">{formatNewsDate(currentSlide.published_at)}</span>
                 </div>
               </div>
             )}
 
-            {/* Arrows Top-Left */}
+            {/* Arrows & Progress Pills */}
             {slides.length > 1 && (
               <>
                 <button
                   type="button"
                   aria-label="Slide trước"
                   onClick={() => setActive((prev) => (prev - 1 + slides.length) % slides.length)}
-                  className="absolute top-[48px] lg:top-[60px] left-[25px] -translate-y-1/2 w-[25px] h-[25px] flex items-center justify-center bg-transparent border border-transparent text-[#cdcfdd] hover:bg-[#32c997] hover:border-[#32c997] hover:text-[#ffffff] cursor-pointer z-10"
+                  className="absolute top-[20px] left-[20px] w-[34px] h-[34px] rounded-full flex items-center justify-center bg-slate-900/50 backdrop-blur-md border border-white/20 text-white hover:bg-[#32c997] hover:border-[#32c997] transition-colors cursor-pointer z-10"
                 >
-                  <svg width="20" height="20" viewBox="0 0 24 24" fill="currentColor">
-                    <path d="M19 11H7.83l4.88-4.88L11.29 4.7 4 12l7.29 7.3 1.42-1.42L7.83 13H19v-2z" />
+                  <svg width="18" height="18" viewBox="0 0 24 24" fill="currentColor">
+                    <path d="M15.41 7.41L14 6l-6 6 6 6 1.41-1.41L10.83 12z" />
                   </svg>
                 </button>
                 <button
                   type="button"
                   aria-label="Slide kế tiếp"
                   onClick={() => setActive((prev) => (prev + 1) % slides.length)}
-                  className="absolute top-[48px] lg:top-[60px] left-[50px] -translate-y-1/2 w-[25px] h-[25px] flex items-center justify-center bg-transparent border border-transparent text-[#cdcfdd] hover:bg-[#32c997] hover:border-[#32c997] hover:text-[#ffffff] cursor-pointer z-10"
+                  className="absolute top-[20px] left-[62px] w-[34px] h-[34px] rounded-full flex items-center justify-center bg-slate-900/50 backdrop-blur-md border border-white/20 text-white hover:bg-[#32c997] hover:border-[#32c997] transition-colors cursor-pointer z-10"
                 >
-                  <svg width="20" height="20" viewBox="0 0 24 24" fill="currentColor">
-                    <path d="M5 13h11.17l-4.88 4.88 1.42 1.42L20 12l-7.29-7.3-1.42 1.42L16.17 11H5v2z" />
+                  <svg width="18" height="18" viewBox="0 0 24 24" fill="currentColor">
+                    <path d="M10 6L8.59 7.41 13.17 12l-4.58 4.59L10 18l6-6z" />
                   </svg>
                 </button>
 
-                {/* 5 Dots Top-Center on Desktop / Bottom on Mobile */}
-                <div className="absolute bottom-[12px] lg:bottom-auto lg:top-[25px] left-0 right-0 flex items-center justify-center gap-[8px] z-10">
+                <div className="absolute top-[28px] right-[22px] flex items-center gap-[6px] z-10">
                   {slides.map((s, idx) => (
                     <button
                       key={s.id}
                       type="button"
                       aria-label={`Slide ${idx + 1}`}
                       onClick={() => setActive(idx)}
-                      className={`w-[12px] h-[12px] rounded-full p-0 cursor-pointer border ${
+                      className={`h-[8px] rounded-full p-0 cursor-pointer border-0 transition-all ${
                         idx === active
-                          ? "bg-[#32c997] border-[#32c997]"
-                          : "bg-transparent border-[#e8ecf0]"
+                          ? "w-[24px] bg-[#32c997]"
+                          : "w-[8px] bg-white/55 hover:bg-white"
                       }`}
                     />
                   ))}
@@ -116,29 +123,34 @@ export function HeroSection({ heroArticles }: { heroArticles: ArticleCard[] }) {
             )}
           </div>
 
-          {/* Right 4 cols: 2 Stacked Side Cards (height ~313.5px each) */}
-          <div className="w-full lg:w-[33.3333%] lg:pl-[8px] grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-1 gap-[1px] lg:gap-0 lg:h-[628px]">
+          {/* Right 4 cols: 2 Stacked Side Cards */}
+          <div className="w-full lg:w-[33.3333%] grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-1 gap-[12px] lg:h-[580px]">
             {sideCards.map((art) => (
-              <div key={art.id} className="relative overflow-hidden bg-[#222222] h-[280px] lg:h-[313.5px] lg:mb-[1px]">
+              <div
+                key={art.id}
+                className="group relative overflow-hidden rounded-2xl bg-[#0f172a] h-[260px] lg:h-auto shadow-sm"
+              >
                 <Link href={`/${art.slug}`} title={art.title} className="block w-full h-full">
                   {art.thumbnail_url ? (
                     <img
                       src={art.thumbnail_url}
                       alt={art.title}
-                      className="w-full h-full object-cover block"
+                      decoding="async"
+                      className="w-full h-full object-cover block transition-transform duration-500 group-hover:scale-[1.04]"
                     />
                   ) : (
-                    <div className="w-full h-full bg-[#333333]" />
+                    <div className="w-full h-full bg-[#1e293b]" />
                   )}
                 </Link>
+                <div className="hero-scrim" />
                 <div className="hero-entry hero-side-entry">
                   {art.category && (
-                    <Link href={`/${art.category.slug}`} className="hero-category block">
+                    <Link href={`/${art.category.slug}`} className="hero-category">
                       {art.category.name}
                     </Link>
                   )}
-                  <h3 className="m-0 my-[9px] mb-[11px] text-[20px] leading-[27px]">
-                    <Link href={`/${art.slug}`} className="text-[#ffffff] hover:text-[#32c997] font-semibold">
+                  <h3 className="m-0 mt-2 mb-1.5 text-[18px] leading-[25px]">
+                    <Link href={`/${art.slug}`} className="text-[#ffffff] hover:text-[#32c997] font-bold">
                       {art.title}
                     </Link>
                   </h3>

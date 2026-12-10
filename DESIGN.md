@@ -1,6 +1,13 @@
-# NewsUp — Style Reference (100% Web Match)
+# NewsUp — Design System Reference (Modern Editorial · UI/UX Pro Max)
 
-> Đối chiếu trực tiếp từ mã CSS đang chạy (`style.scss.css`, `module.scss.css`, `base.scss.css`, `responsive.scss.css`) và DOM/ảnh chụp màn hình của bản demo live `https://themes.sapo.vn/demo/news-01-newsup` (`https://newsup-theme.mysapo.net/`). Toàn bộ màn hình `frontend-user` (**Next.js**) tuân thủ **100%** bảng màu, kiểu chữ, kích thước, trạng thái hover và bố cục thực tế của website này (không tự ý đổi màu hay thêm thành phần ngoài giao diện mẫu).
+> **Single Source of Truth:** Hệ thống thiết kế hoàn chỉnh được khởi tạo bằng **UI/UX Pro Max** và hiệu chỉnh theo đúng bản sắc thương hiệu **NewsUp** (Emerald Mint `#32C997` / `#169C70` + Editorial Slate `#0F172A` / `#1E293B` + `Be Vietnam Pro` & `Source Serif 4`):
+> - **Master Tokens & Rules:** `design-system/newsup/MASTER.md`
+> - **Page Overrides:**
+>   - `design-system/newsup/pages/homepage.md` (Trang chủ Hero-Centric & Editorial Feed)
+>   - `design-system/newsup/pages/article-reading.md` (Trang đọc bài viết dài, thanh tiến độ đọc, bình luận)
+>   - `design-system/newsup/pages/admin-cms.md` (Cổng quản trị CMS mật độ cao)
+>
+> *(Bên dưới là bảng đối chiếu di sản từ giao diện NewsUp gốc dùng để giữ tính nhất quán thương hiệu và cấu trúc chuyên mục.)*
 
 ---
 

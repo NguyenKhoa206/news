@@ -26,8 +26,13 @@ export default async function SearchPage({
   const page = Math.max(Number(sp.page || 1) || 1, 1);
 
   const [menuRes, searchData] = await Promise.all([
-    fetchServerJson<{ categories: Category[] }>("/categories"),
-    fetchServerJson<SearchResponse>(`/search?query=${encodeURIComponent(query)}&page=${page}`),
+    fetchServerJson<{ categories: Category[] }>("/categories", {
+      revalidate: 60,
+      tags: ["portal", "categories"],
+    }),
+    fetchServerJson<SearchResponse>(`/search?query=${encodeURIComponent(query)}&page=${page}`, {
+      revalidate: false,
+    }),
   ]);
 
   const menuCategories = menuRes?.categories ?? [];

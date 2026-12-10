@@ -30,10 +30,15 @@ export function NewsletterWidget() {
   };
 
   return (
-    <div className="mb-[30px]">
+    <div className="mb-[24px] bg-white rounded-2xl border border-[#e2e8f0] p-[20px]">
       <h2 className="title-module-main">Đăng ký nhận tin</h2>
+      <p className="text-[13px] text-[#64748b] mb-3 leading-[20px]">
+        Nhận bản tin tổng hợp nổi bật mỗi ngày từ NewsUp.
+      </p>
       <form className="upfor-form" onSubmit={handleSubmit}>
         <input
+          id="newsletter-email"
+          name="email"
           type="email"
           required
           value={email}
