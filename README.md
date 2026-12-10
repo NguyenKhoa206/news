@@ -302,13 +302,6 @@ For **local development only** after importing `002_seed_newsup_data.sql` (chang
 
 ---
 
-## Documentation
-
-- [DESIGN.md](./DESIGN.md) — Visual and editorial design guidelines
-- [design-system/newsup/MASTER.md](./design-system/newsup/MASTER.md) — Design tokens & styling conventions
-- [docs/](./docs/) — Business analysis, ERD, and database permission architecture reports
-
----
 
 ## Contributing
 
