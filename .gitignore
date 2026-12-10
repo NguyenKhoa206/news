@@ -5,6 +5,7 @@ Thumbs.db
 .vscode/
 .idea/
 .impeccable/
+AGENTS.md
 
 # Local tools, binaries & runtime data (never push heavy executables or DB dumps)
 tools/
