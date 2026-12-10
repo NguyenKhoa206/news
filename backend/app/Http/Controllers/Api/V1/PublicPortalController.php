@@ -43,12 +43,15 @@ class PublicPortalController extends Controller
                 ->limit(7)
                 ->get();
 
-            $homeSectionLimits = [
-                'chuyen-la' => 4,
-                'suc-manh-so' => 5,
-                'du-lich' => 5,
-                'tin-the-thao' => 6,
-            ];
+            if ($heroArticles->isEmpty()) {
+                $heroArticles = Article::published()
+                    ->cardSelect()
+                    ->whereNotNull('thumbnail_url')
+                    ->orderByDesc('published_at')
+                    ->orderByDesc('id')
+                    ->limit(7)
+                    ->get();
+            }
 
             $homeCategories = Category::active()
                 ->whereNull('parent_id')
@@ -57,8 +60,7 @@ class PublicPortalController extends Controller
                 ->orderBy('id')
                 ->get(['id', 'name', 'slug', 'display_order']);
 
-            $homeSections = $homeCategories->map(function (Category $category) use ($homeSectionLimits) {
-                $limit = $homeSectionLimits[$category->slug] ?? 5;
+            $homeSections = $homeCategories->map(function (Category $category) {
                 $articles = Article::published()
                     ->cardSelect()
                     ->whereIn('category_id', $category->activeBranchIds())
@@ -66,7 +68,7 @@ class PublicPortalController extends Controller
                     ->orderByDesc('view_count')
                     ->orderByDesc('published_at')
                     ->orderByDesc('id')
-                    ->limit($limit)
+                    ->limit(6)
                     ->get();
 
                 return [
@@ -86,6 +88,15 @@ class PublicPortalController extends Controller
                 ->orderByDesc('id')
                 ->limit(8)
                 ->get();
+
+            if ($hotArticles->isEmpty()) {
+                $hotArticles = Article::published()
+                    ->cardSelect()
+                    ->orderByDesc('published_at')
+                    ->orderByDesc('id')
+                    ->limit(8)
+                    ->get();
+            }
 
             $mostViewedArticles = Article::published()
                 ->cardSelect()

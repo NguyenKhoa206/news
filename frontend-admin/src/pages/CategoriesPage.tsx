@@ -170,7 +170,11 @@ export function CategoriesPage() {
                 {categories.map((cat) => (
                   <tr key={cat.id}>
                     <td style={{ fontWeight: 700, color: "#2f3e42" }}>
-                      {cat.parent ? `— ${cat.name}` : cat.name}
+                      {cat.parent ? (
+                        <span style={{ paddingLeft: 14, color: "#3d4f54", fontWeight: 600 }}>└─ {cat.name}</span>
+                      ) : (
+                        cat.name
+                      )}
                     </td>
                     <td>/{cat.slug}</td>
                     <td>{cat.parent?.name || "Gốc"}</td>
@@ -282,7 +286,7 @@ export function CategoriesPage() {
                 >
                   <option value="">Không (Chuyên mục cấp 1)</option>
                   {categories
-                    .filter((c) => c.id !== form.id)
+                    .filter((c) => !c.parent_id && c.id !== form.id)
                     .map((c) => (
                       <option key={c.id} value={c.id}>
                         {c.name}

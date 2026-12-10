@@ -1,5 +1,6 @@
 import React from "react";
 import type { Banner } from "@/lib/types";
+import { SafeImg } from "./SafeImg";
 
 export function AdGridWidget({ banners }: { banners: Banner[] }) {
   return (
@@ -20,7 +21,7 @@ export function AdGridWidget({ banners }: { banners: Banner[] }) {
               title={b.title}
               className="block w-full rounded-xl bg-slate-100 overflow-hidden border border-[#e2e8f0] hover:shadow-md transition-shadow"
             >
-              <img
+              <SafeImg
                 src={b.image_url}
                 alt={b.title}
                 loading="lazy"

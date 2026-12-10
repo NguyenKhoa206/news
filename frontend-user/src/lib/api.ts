@@ -11,21 +11,50 @@ export function formatNewsDate(iso?: string | null): string {
 export function enhanceArticleHtml(html: string): string {
   if (!html) return "";
   let imgIndex = 0;
-  return html.replace(/<img\b([^>]*)>/gi, (full, rawAttrs: string) => {
+  let normalized = html
+    .replace(/<\/?(?:meta|source)\b[^>]*>/gi, "")
+    .replace(/<picture\b[^>]*>|<\/picture>/gi, "")
+    .replace(/(<div[^>]*\bclass=["'][^"']*\bfig-picture\b[^"']*["'][^>]*)\s+style=["'][^"']*["']/gi, "$1");
+
+  normalized = normalized.replace(/<img\b([^>]*)>/gi, (_full, rawAttrs: string) => {
     const idx = imgIndex++;
     let attrs = rawAttrs;
-    if (!/\bdecoding\s*=/i.test(attrs)) {
-      attrs += ' decoding="async"';
+    const isCustomSize = /\bdata-custom-size\s*=\s*["']1["']/i.test(attrs);
+
+    attrs = attrs.replace(/\s+(?:data-srcset|srcset|intrinsicsize|w|h|loading|decoding)\s*=\s*("[^"]*"|'[^']*'|[^\s>]+)/gi, "");
+    if (!isCustomSize) {
+      attrs = attrs.replace(/\s+(?:width|height)\s*=\s*("[^"]*"|'[^']*'|[^\s>]+)/gi, "");
+      attrs = attrs.replace(
+        /\s+style\s*=\s*(["'])([^"']*)\1/gi,
+        (_m, q: string, css: string) => {
+          const kept = css
+            .split(";")
+            .map((d) => d.trim())
+            .filter((d) => {
+              if (!d) return false;
+              const prop = d.split(":")[0]?.trim().toLowerCase();
+              return !["position", "top", "left", "right", "bottom", "max-height", "width", "height"].includes(prop);
+            });
+          return kept.length > 0 ? ` style=${q}${kept.join("; ")}${q}` : "";
+        }
+      );
     }
+
+    if (!/\breferrerpolicy\s*=/i.test(attrs)) {
+      attrs += ' referrerpolicy="no-referrer"';
+    }
+    attrs += ' decoding="async"';
     if (idx === 0) {
       if (!/\bfetchpriority\s*=/i.test(attrs)) {
         attrs += ' fetchpriority="high"';
       }
-    } else if (!/\bloading\s*=/i.test(attrs)) {
+    } else {
       attrs += ' loading="lazy"';
     }
     return `<img${attrs}>`;
   });
+
+  return normalized;
 }
 
 export async function getPrewarmSlugs({
@@ -86,31 +115,45 @@ export async function fetchServerJson<T>(
 ): Promise<T | null> {
   const { revalidate = 60, tags } = options;
 
-  try {
-    const fetchInit: RequestInit & { next?: { revalidate?: number; tags?: string[] } } =
-      revalidate === false
-        ? {
-            cache: "no-store",
-            headers: { Accept: "application/json", Connection: "close" },
-            signal: AbortSignal.timeout(8000),
-          }
-        : {
-            next: {
-              revalidate,
-              tags: tags && tags.length > 0 ? tags : ["portal"],
-            },
-            headers: { Accept: "application/json", Connection: "close" },
-            signal: AbortSignal.timeout(8000),
-          };
+  for (let attempt = 0; attempt < 2; attempt++) {
+    try {
+      const fetchInit: RequestInit & { next?: { revalidate?: number; tags?: string[] } } =
+        revalidate === false
+          ? {
+              cache: "no-store",
+              headers: { Accept: "application/json", Connection: "close" },
+              signal: AbortSignal.timeout(20000),
+            }
+          : {
+              next: {
+                revalidate,
+                tags: tags && tags.length > 0 ? tags : ["portal"],
+              },
+              headers: { Accept: "application/json", Connection: "close" },
+              signal: AbortSignal.timeout(20000),
+            };
 
-    const res = await fetch(`${serverApiBase()}/api/v1${path}`, fetchInit);
-    if (!res.ok) {
+      const res = await fetch(`${serverApiBase()}/api/v1${path}`, fetchInit);
+      if (res.status === 404) {
+        return null;
+      }
+      if (!res.ok) {
+        if (attempt === 0) {
+          await new Promise((r) => setTimeout(r, 250));
+          continue;
+        }
+        return null;
+      }
+      return (await res.json()) as T;
+    } catch {
+      if (attempt === 0) {
+        await new Promise((r) => setTimeout(r, 250));
+        continue;
+      }
       return null;
     }
-    return (await res.json()) as T;
-  } catch {
-    return null;
   }
+  return null;
 }
 
 export async function clientApi<T>(

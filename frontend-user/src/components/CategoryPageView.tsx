@@ -36,7 +36,7 @@ export function CategoryPageView({
 
       <main className="newsup-container pb-[20px]">
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-[28px]">
-          <div className="lg:col-span-8">
+          <div className="lg:col-span-8 min-w-0">
             <div className="bg-white rounded-2xl border border-[#e2e8f0] p-[22px] mb-[24px]">
               <h1 className="m-0 text-[#0f172a] text-[24px] font-bold leading-[32px] tracking-[-0.02em] flex items-center gap-3">
                 <span className="w-1.5 h-6 rounded-full bg-[#32c997] inline-block" />

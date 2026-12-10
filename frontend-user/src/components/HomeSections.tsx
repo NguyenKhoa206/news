@@ -5,6 +5,7 @@ import type { ArticleCard, Banner } from "@/lib/types";
 import { HotNewsCarousel } from "./HotNewsCarousel";
 import { TabSidebarWidget } from "./TabSidebarWidget";
 import { AdGridWidget } from "./AdGridWidget";
+import { SafeImg } from "./SafeImg";
 
 interface HomeSectionBlock {
   id: number;
@@ -50,7 +51,7 @@ function GridFourSection({
               <div className="blog-image h-[200px]">
                 <Link href={`/${art.slug}`} title={art.title} className="block w-full h-full">
                   {art.thumbnail_url ? (
-                    <img
+                    <SafeImg
                       src={art.thumbnail_url}
                       alt={art.title}
                       loading="lazy"
@@ -106,7 +107,7 @@ function AsymmetricSection({ section }: { section: HomeSectionBlock }) {
               <div className="blog-image h-[260px] sm:h-[340px]">
                 <Link href={`/${lead.slug}`} title={lead.title} className="block w-full h-full">
                   {lead.thumbnail_url ? (
-                    <img
+                    <SafeImg
                       src={lead.thumbnail_url}
                       alt={lead.title}
                       loading="lazy"
@@ -140,7 +141,7 @@ function AsymmetricSection({ section }: { section: HomeSectionBlock }) {
                 <div className="blog-image w-[112px] sm:w-[138px] shrink-0 rounded-lg h-[88px] sm:h-[100px]">
                   <Link href={`/${art.slug}`} title={art.title} className="block w-full h-full">
                     {art.thumbnail_url ? (
-                      <img
+                      <SafeImg
                       src={art.thumbnail_url}
                       alt={art.title}
                       loading="lazy"
@@ -178,14 +179,13 @@ export function HomeSections({
   homeMiddleBanner,
   sidebarBanners,
 }: HomeSectionsProps) {
-  const strangeSec = homeSections.find((s) => s.slug === "chuyen-la");
-  const powerSec = homeSections.find((s) => s.slug === "suc-manh-so");
-  const travelSec = homeSections.find((s) => s.slug === "du-lich");
-  const sportSec = homeSections.find((s) => s.slug === "tin-the-thao");
-
-  const extraSections = homeSections.filter(
-    (s) => !["chuyen-la", "suc-manh-so", "du-lich", "tin-the-thao"].includes(s.slug)
-  );
+  const nonEmptySections = homeSections.filter((s) => s.articles.length > 0);
+  const firstGrid = nonEmptySections[0];
+  const asymOne = nonEmptySections[1];
+  const asymTwo = nonEmptySections[2];
+  const secondGrid = nonEmptySections[3];
+  const listSection = nonEmptySections[4];
+  const extraSections = nonEmptySections.slice(5);
 
   return (
     <>
@@ -200,9 +200,9 @@ export function HomeSections({
           maxItems={8}
         />
       )}
-      {strangeSec && <GridFourSection section={strangeSec} />}
-      {powerSec && <AsymmetricSection section={powerSec} />}
-      {travelSec && <AsymmetricSection section={travelSec} />}
+      {firstGrid && <GridFourSection section={firstGrid} />}
+      {asymOne && <AsymmetricSection section={asymOne} />}
+      {asymTwo && <AsymmetricSection section={asymTwo} />}
 
       {/* Middle Full-Width Banner */}
       {homeMiddleBanner && (
@@ -213,7 +213,7 @@ export function HomeSections({
               title={homeMiddleBanner.title}
               className="block rounded-2xl overflow-hidden border border-[#e2e8f0] shadow-sm"
             >
-              <img
+              <SafeImg
                 src={homeMiddleBanner.image_url}
                 alt={homeMiddleBanner.title}
                 loading="lazy"
@@ -225,21 +225,19 @@ export function HomeSections({
         </section>
       )}
 
-      {extraSections.map((sec) => (
-        <GridFourSection key={sec.id} section={sec} />
-      ))}
+      {secondGrid && <GridFourSection section={secondGrid} />}
 
-      {/* Block 5: Sport Editorial List (8 cols) + Homepage Sidebar (4 cols) */}
+      {/* Bottom List Section (8 cols) + Homepage Sidebar (4 cols) */}
       <section className="mb-[40px]">
         <div className="newsup-container">
           <div className="grid grid-cols-1 lg:grid-cols-12 gap-[28px]">
-            <div className="lg:col-span-8">
-              {sportSec && (
+            <div className="lg:col-span-8 min-w-0">
+              {listSection && (
                 <div>
                   <div className="title-module-main">
-                    <Link href={`/${sportSec.slug}`}>{sportSec.name}</Link>
+                    <Link href={`/${listSection.slug}`}>{listSection.name}</Link>
                     <Link
-                      href={`/${sportSec.slug}`}
+                      href={`/${listSection.slug}`}
                       className="text-[13px] font-semibold text-[#169c70] hover:text-[#0f172a]"
                     >
                       Xem tất cả ›
@@ -247,7 +245,7 @@ export function HomeSections({
                   </div>
 
                   <div className="flex flex-col gap-[20px]">
-                    {sportSec.articles.map((art) => (
+                    {listSection.articles.map((art) => (
                       <article
                         key={art.id}
                         className="blog-full flex flex-col sm:flex-row rounded-2xl overflow-hidden bg-white border border-[#e2e8f0] hover:shadow-md"
@@ -255,7 +253,7 @@ export function HomeSections({
                         <div className="blog-image w-full sm:w-[44%] shrink-0 h-[220px] sm:h-auto min-h-[220px]">
                           <Link href={`/${art.slug}`} title={art.title} className="block w-full h-full">
                             {art.thumbnail_url ? (
-                              <img
+                              <SafeImg
                                 src={art.thumbnail_url}
                                 alt={art.title}
                                 loading="lazy"
@@ -297,11 +295,55 @@ export function HomeSections({
                     ))}
                   </div>
 
-                  <Link href={`/${sportSec.slug}`} className="blog-sport-loadmore mt-[20px]">
-                    Xem thêm bài viết {sportSec.name}
+                  <Link href={`/${listSection.slug}`} className="blog-sport-loadmore mt-[20px]">
+                    Xem thêm bài viết {listSection.name}
                   </Link>
                 </div>
               )}
+
+              {extraSections.map((sec) => (
+                <div key={sec.id} className="mt-[32px]">
+                  <div className="title-module-main">
+                    <Link href={`/${sec.slug}`}>{sec.name}</Link>
+                    <Link
+                      href={`/${sec.slug}`}
+                      className="text-[13px] font-semibold text-[#169c70] hover:text-[#0f172a]"
+                    >
+                      Xem tất cả ›
+                    </Link>
+                  </div>
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-[20px]">
+                    {sec.articles.slice(0, 4).map((art) => (
+                      <article
+                        key={art.id}
+                        className="blog-full rounded-2xl overflow-hidden bg-white border border-[#e2e8f0] hover:shadow-lg hover:-translate-y-0.5 flex flex-col"
+                      >
+                        <div className="blog-image h-[190px]">
+                          <Link href={`/${art.slug}`} title={art.title} className="block w-full h-full">
+                            {art.thumbnail_url ? (
+                              <SafeImg
+                                src={art.thumbnail_url}
+                                alt={art.title}
+                                loading="lazy"
+                                decoding="async"
+                                className="w-full h-full object-cover block"
+                              />
+                            ) : (
+                              <div className="w-full h-full bg-slate-200" />
+                            )}
+                          </Link>
+                        </div>
+                        <div className="p-[18px] flex-1 flex flex-col">
+                          <h3 className="text2line">
+                            <Link href={`/${art.slug}`}>{art.title}</Link>
+                          </h3>
+                          <span className="time">{formatNewsDate(art.published_at)}</span>
+                        </div>
+                      </article>
+                    ))}
+                  </div>
+                </div>
+              ))}
             </div>
 
             <div className="lg:col-span-4">

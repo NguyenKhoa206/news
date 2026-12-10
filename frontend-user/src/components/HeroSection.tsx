@@ -4,6 +4,7 @@ import React, { useEffect, useState } from "react";
 import Link from "next/link";
 import { formatNewsDate } from "@/lib/api";
 import type { ArticleCard } from "@/lib/types";
+import { SafeImg } from "./SafeImg";
 
 export function HeroSection({ heroArticles }: { heroArticles: ArticleCard[] }) {
   const explicitRight = heroArticles.filter((a) => a.featured_order === 6 || a.featured_order === 7);
@@ -43,7 +44,7 @@ export function HeroSection({ heroArticles }: { heroArticles: ArticleCard[] }) {
               <div className="relative w-full h-full">
                 <Link href={`/${currentSlide.slug}`} title={currentSlide.title} className="block w-full h-full">
                   {currentSlide.thumbnail_url ? (
-                    <img
+                    <SafeImg
                       src={currentSlide.thumbnail_url}
                       alt={currentSlide.title}
                       fetchPriority="high"
@@ -132,7 +133,7 @@ export function HeroSection({ heroArticles }: { heroArticles: ArticleCard[] }) {
               >
                 <Link href={`/${art.slug}`} title={art.title} className="block w-full h-full">
                   {art.thumbnail_url ? (
-                    <img
+                    <SafeImg
                       src={art.thumbnail_url}
                       alt={art.title}
                       decoding="async"

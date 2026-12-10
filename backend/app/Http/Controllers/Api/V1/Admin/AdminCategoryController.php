@@ -15,14 +15,28 @@ class AdminCategoryController extends Controller
 {
     public function index(): JsonResponse
     {
-        $categories = Category::query()
+        $raw = Category::query()
             ->with('parent:id,name,slug')
             ->withCount('articles')
             ->orderBy('display_order')
             ->orderBy('id')
             ->get();
 
-        return response()->json(['categories' => $categories]);
+        $childrenByParent = $raw->whereNotNull('parent_id')->groupBy('parent_id');
+        $ordered = collect();
+        foreach ($raw->whereNull('parent_id') as $root) {
+            $ordered->push($root);
+            foreach ($childrenByParent->get($root->id, collect()) as $child) {
+                $ordered->push($child);
+            }
+        }
+        foreach ($raw as $item) {
+            if (! $ordered->contains('id', $item->id)) {
+                $ordered->push($item);
+            }
+        }
+
+        return response()->json(['categories' => $ordered->values()]);
     }
 
     public function store(Request $request): JsonResponse

@@ -24,27 +24,33 @@ class AdminRssController extends Controller
     {
         return [
             [
-                'name' => 'VnExpress — Tin mới nhất',
-                'feed_url' => 'https://vnexpress.net/rss/tin-moi-nhat.rss',
-                'category_slug' => 'tin-tuc',
+                'name' => 'VnExpress — Thời sự',
+                'feed_url' => 'https://vnexpress.net/rss/thoi-su.rss',
+                'category_slug' => 'thoi-su',
                 'provider' => 'VnExpress',
             ],
             [
-                'name' => 'VnExpress — Thời sự',
-                'feed_url' => 'https://vnexpress.net/rss/thoi-su.rss',
-                'category_slug' => 'tin-tuc',
+                'name' => 'VnExpress — Thế giới',
+                'feed_url' => 'https://vnexpress.net/rss/the-gioi.rss',
+                'category_slug' => 'the-gioi',
+                'provider' => 'VnExpress',
+            ],
+            [
+                'name' => 'VnExpress — Kinh doanh',
+                'feed_url' => 'https://vnexpress.net/rss/kinh-doanh.rss',
+                'category_slug' => 'kinh-doanh',
+                'provider' => 'VnExpress',
+            ],
+            [
+                'name' => 'VnExpress — Số hóa (Công nghệ)',
+                'feed_url' => 'https://vnexpress.net/rss/so-hoa.rss',
+                'category_slug' => 'cong-nghe',
                 'provider' => 'VnExpress',
             ],
             [
                 'name' => 'VnExpress — Thể thao',
                 'feed_url' => 'https://vnexpress.net/rss/the-thao.rss',
-                'category_slug' => 'tin-the-thao',
-                'provider' => 'VnExpress',
-            ],
-            [
-                'name' => 'VnExpress — Số hóa',
-                'feed_url' => 'https://vnexpress.net/rss/so-hoa.rss',
-                'category_slug' => 'suc-manh-so',
+                'category_slug' => 'the-thao',
                 'provider' => 'VnExpress',
             ],
             [
@@ -56,20 +62,86 @@ class AdminRssController extends Controller
             [
                 'name' => 'Tuổi Trẻ — Tin mới nhất',
                 'feed_url' => 'https://tuoitre.vn/rss/tin-moi-nhat.rss',
-                'category_slug' => 'tin-tuc',
+                'category_slug' => 'thoi-su',
                 'provider' => 'Tuổi Trẻ',
             ],
             [
                 'name' => 'Tuổi Trẻ — Công nghệ',
                 'feed_url' => 'https://tuoitre.vn/rss/nhip-song-so.rss',
-                'category_slug' => 'suc-manh-so',
+                'category_slug' => 'cong-nghe',
                 'provider' => 'Tuổi Trẻ',
             ],
             [
-                'name' => 'Dân Trí — Sự kiện',
-                'feed_url' => 'https://dantri.com.vn/rss/su-kien.rss',
-                'category_slug' => 'tin-tuc',
-                'provider' => 'Dân Trí',
+                'name' => 'VnExpress — Pháp luật',
+                'feed_url' => 'https://vnexpress.net/rss/phap-luat.rss',
+                'category_slug' => 'phap-luat',
+                'provider' => 'VnExpress',
+            ],
+            [
+                'name' => 'Thanh Niên — Dân sinh',
+                'feed_url' => 'https://thanhnien.vn/rss/thoi-su/dan-sinh.rss',
+                'category_slug' => 'dan-sinh',
+                'provider' => 'Thanh Niên',
+            ],
+            [
+                'name' => 'Thanh Niên — Quân sự',
+                'feed_url' => 'https://thanhnien.vn/rss/the-gioi/quan-su.rss',
+                'category_slug' => 'quan-su',
+                'provider' => 'Thanh Niên',
+            ],
+            [
+                'name' => 'Thanh Niên — Kinh tế thế giới',
+                'feed_url' => 'https://thanhnien.vn/rss/the-gioi/kinh-te-the-gioi.rss',
+                'category_slug' => 'kinh-te-the-gioi',
+                'provider' => 'Thanh Niên',
+            ],
+            [
+                'name' => 'VnExpress — Bất động sản',
+                'feed_url' => 'https://vnexpress.net/rss/bat-dong-san.rss',
+                'category_slug' => 'bat-dong-san',
+                'provider' => 'VnExpress',
+            ],
+            [
+                'name' => 'Thanh Niên — Chứng khoán',
+                'feed_url' => 'https://thanhnien.vn/rss/kinh-te/chung-khoan.rss',
+                'category_slug' => 'chung-khoan',
+                'provider' => 'Thanh Niên',
+            ],
+            [
+                'name' => 'Dân trí — Khoa học',
+                'feed_url' => 'https://dantri.com.vn/rss/khoa-hoc.rss',
+                'category_slug' => 'khoa-hoc',
+                'provider' => 'Dân trí',
+            ],
+            [
+                'name' => 'Thanh Niên — Sản phẩm số',
+                'feed_url' => 'https://thanhnien.vn/rss/cong-nghe/san-pham.rss',
+                'category_slug' => 'san-pham-so',
+                'provider' => 'Thanh Niên',
+            ],
+            [
+                'name' => 'Thanh Niên — Bóng đá Việt Nam',
+                'feed_url' => 'https://thanhnien.vn/rss/the-thao/bong-da-viet-nam.rss',
+                'category_slug' => 'bong-da-viet-nam',
+                'provider' => 'Thanh Niên',
+            ],
+            [
+                'name' => 'Thanh Niên — Bóng đá Quốc tế',
+                'feed_url' => 'https://thanhnien.vn/rss/the-thao/bong-da-quoc-te.rss',
+                'category_slug' => 'bong-da-quoc-te',
+                'provider' => 'Thanh Niên',
+            ],
+            [
+                'name' => 'Thanh Niên — Khám phá du lịch',
+                'feed_url' => 'https://thanhnien.vn/rss/du-lich/kham-pha.rss',
+                'category_slug' => 'kham-pha',
+                'provider' => 'Thanh Niên',
+            ],
+            [
+                'name' => 'Thanh Niên — Chơi gì, ăn đâu',
+                'feed_url' => 'https://thanhnien.vn/rss/du-lich/choi-gi-an-dau-di-the-nao.rss',
+                'category_slug' => 'am-thuc-diem-den',
+                'provider' => 'Thanh Niên',
             ],
         ];
     }
@@ -81,14 +153,29 @@ class AdminRssController extends Controller
             ->orderByDesc('id')
             ->get();
 
-        $categories = Category::query()
+        $rawCategories = Category::query()
+            ->with('parent:id,name,slug')
             ->orderBy('display_order')
             ->orderBy('id')
-            ->get(['id', 'name', 'slug', 'is_active']);
+            ->get(['id', 'parent_id', 'name', 'slug', 'is_active']);
+
+        $childrenByParent = $rawCategories->whereNotNull('parent_id')->groupBy('parent_id');
+        $categories = collect();
+        foreach ($rawCategories->whereNull('parent_id') as $root) {
+            $categories->push($root);
+            foreach ($childrenByParent->get($root->id, collect()) as $child) {
+                $categories->push($child);
+            }
+        }
+        foreach ($rawCategories as $item) {
+            if (! $categories->contains('id', $item->id)) {
+                $categories->push($item);
+            }
+        }
 
         return response()->json([
             'sources' => $sources,
-            'categories' => $categories,
+            'categories' => $categories->values(),
             'presets' => $this->presetCatalog(),
         ]);
     }

@@ -5,7 +5,6 @@ import "./globals.css";
 import { fetchServerJson } from "@/lib/api";
 import { AuthProvider } from "@/lib/auth-context";
 import { SiteSettingsProvider } from "@/lib/settings-context";
-import { ResponsiveDemoBar } from "@/components/ResponsiveDemoBar";
 import { RouteProgressBar } from "@/components/RouteProgressBar";
 import { SupportChatWidget } from "@/components/SupportChatWidget";
 import { CookieConsentProvider } from "@/components/CookieConsent";
@@ -27,7 +26,7 @@ const sourceSerif = Source_Serif_4({
 
 export const metadata: Metadata = {
   title: "NewsUp — Cổng Tin tức Tổng hợp",
-  description: "Cổng thông tin tin tức NewsUp: Tin tức, Thể thao, Du lịch, Sức mạnh số, Chuyện lạ.",
+  description: "Cổng thông tin tin tức NewsUp: Thời sự, Thế giới, Kinh doanh, Công nghệ, Thể thao, Du lịch.",
 };
 
 export default async function RootLayout({
@@ -53,10 +52,8 @@ export default async function RootLayout({
               <Suspense fallback={null}>
                 <RouteProgressBar />
               </Suspense>
-              <ResponsiveDemoBar>
-                {children}
-                <SupportChatWidget />
-              </ResponsiveDemoBar>
+              {children}
+              <SupportChatWidget />
             </AuthProvider>
           </CookieConsentProvider>
         </SiteSettingsProvider>

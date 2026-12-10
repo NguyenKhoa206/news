@@ -124,14 +124,33 @@ export function PlacementWorkspace({
 
   const homeSections = useMemo(() => {
     const all = placement.sections ?? [];
-    const strange = all.find((s) => s.slug === "chuyen-la") ?? null;
-    const power = all.find((s) => s.slug === "suc-manh-so") ?? null;
-    const travel = all.find((s) => s.slug === "du-lich") ?? null;
-    const sport = all.find((s) => s.slug === "tin-the-thao") ?? null;
-    const extras = all.filter(
-      (s) => !["chuyen-la", "suc-manh-so", "du-lich", "tin-the-thao"].includes(s.slug)
-    );
-    return { strange, power, travel, sport, extras };
+    const hasLegacy = all.some((s) => ["chuyen-la", "suc-manh-so", "tin-the-thao"].includes(s.slug));
+    if (hasLegacy) {
+      const strange = all.find((s) => s.slug === "chuyen-la") ?? null;
+      const power = all.find((s) => s.slug === "suc-manh-so") ?? null;
+      const travel = all.find((s) => s.slug === "du-lich") ?? null;
+      const sport = all.find((s) => s.slug === "tin-the-thao") ?? null;
+      const extras = all.filter(
+        (s) => !["chuyen-la", "suc-manh-so", "du-lich", "tin-the-thao"].includes(s.slug)
+      );
+      return {
+        tier2Grid: strange,
+        tier3Asym: power,
+        tier4Asym: travel,
+        tier5Grid: null as HomeSectionPlacement | null,
+        bottomList: sport,
+        extras,
+      };
+    }
+
+    const tier2Grid = all[0] ?? null;
+    const tier3Asym = all[1] ?? null;
+    const tier4Asym = all[2] ?? null;
+    const tier5Grid = all[3] ?? null;
+    const bottomList = all[4] ?? null;
+    const usedIds = new Set([tier2Grid?.id, tier3Asym?.id, tier4Asym?.id, tier5Grid?.id, bottomList?.id].filter(Boolean));
+    const extras = all.filter((s) => !usedIds.has(s.id));
+    return { tier2Grid, tier3Asym, tier4Asym, tier5Grid, bottomList, extras };
   }, [placement.sections]);
 
   const categoryPages = useMemo<HomeSectionPlacement[]>(() => {
@@ -177,6 +196,7 @@ export function PlacementWorkspace({
         src={url}
         alt=""
         decoding="async"
+        referrerPolicy="no-referrer"
         style={{ width, height, objectFit: "cover", border: "1px solid #e2e6ea", flexShrink: 0, display: "block" }}
       />
     ) : (
@@ -984,33 +1004,49 @@ export function PlacementWorkspace({
               >
                 1. Hero
               </button>
-              {homeSections.strange && (
+              {homeSections.tier2Grid && (
                 <button
                   type="button"
-                  onClick={() => setHomeZoneFilter(homeSections.strange!.slug)}
-                  className={`cms-webmap-pill ${homeZoneFilter === homeSections.strange.slug ? "active" : ""}`}
+                  onClick={() => setHomeZoneFilter(homeSections.tier2Grid!.slug)}
+                  className={`cms-webmap-pill ${homeZoneFilter === homeSections.tier2Grid.slug ? "active" : ""}`}
                 >
-                  2. {homeSections.strange.name}
+                  2. {homeSections.tier2Grid.name}
                 </button>
               )}
-              {homeSections.power && (
+              {homeSections.tier3Asym && (
                 <button
                   type="button"
-                  onClick={() => setHomeZoneFilter(homeSections.power!.slug)}
-                  className={`cms-webmap-pill ${homeZoneFilter === homeSections.power.slug ? "active" : ""}`}
+                  onClick={() => setHomeZoneFilter(homeSections.tier3Asym!.slug)}
+                  className={`cms-webmap-pill ${homeZoneFilter === homeSections.tier3Asym.slug ? "active" : ""}`}
                 >
-                  3. {homeSections.power.name}
+                  3. {homeSections.tier3Asym.name}
                 </button>
               )}
-              {homeSections.travel && (
+              {homeSections.tier4Asym && (
                 <button
                   type="button"
-                  onClick={() => setHomeZoneFilter(homeSections.travel!.slug)}
-                  className={`cms-webmap-pill ${homeZoneFilter === homeSections.travel.slug ? "active" : ""}`}
+                  onClick={() => setHomeZoneFilter(homeSections.tier4Asym!.slug)}
+                  className={`cms-webmap-pill ${homeZoneFilter === homeSections.tier4Asym.slug ? "active" : ""}`}
                 >
-                  4. {homeSections.travel.name}
+                  4. {homeSections.tier4Asym.name}
                 </button>
               )}
+              {homeSections.tier5Grid && (
+                <button
+                  type="button"
+                  onClick={() => setHomeZoneFilter(homeSections.tier5Grid!.slug)}
+                  className={`cms-webmap-pill ${homeZoneFilter === homeSections.tier5Grid.slug ? "active" : ""}`}
+                >
+                  5. {homeSections.tier5Grid.name}
+                </button>
+              )}
+              <button
+                type="button"
+                onClick={() => setHomeZoneFilter("bottom")}
+                className={`cms-webmap-pill ${homeZoneFilter === "bottom" ? "active" : ""}`}
+              >
+                {homeSections.tier5Grid ? "6." : "5."} {homeSections.bottomList ? homeSections.bottomList.name : "Thể thao"} &amp; Sidebar
+              </button>
               {homeSections.extras.map((sec) => (
                 <button
                   key={sec.id}
@@ -1021,13 +1057,6 @@ export function PlacementWorkspace({
                   {sec.name}
                 </button>
               ))}
-              <button
-                type="button"
-                onClick={() => setHomeZoneFilter("bottom")}
-                className={`cms-webmap-pill ${homeZoneFilter === "bottom" ? "active" : ""}`}
-              >
-                5. {homeSections.sport ? homeSections.sport.name : "Thể thao"} &amp; Sidebar
-              </button>
             </div>
           </div>
         ) : activeCategory ? (
@@ -1208,66 +1237,66 @@ export function PlacementWorkspace({
             );
           })()}
 
-          {/* TIER 2: CHUYỆN LẠ */}
-          {homeSections.strange &&
-            (homeZoneFilter === "all" || homeZoneFilter === homeSections.strange.slug) &&
-            renderGrid4Tier(homeSections.strange, "Tầng 2")}
+          {/* TIER 2: 4-COL GRID */}
+          {homeSections.tier2Grid &&
+            (homeZoneFilter === "all" || homeZoneFilter === homeSections.tier2Grid.slug) &&
+            renderGrid4Tier(homeSections.tier2Grid, "Tầng 2")}
 
-          {/* TIER 3: SỨC MẠNH SỐ */}
-          {homeSections.power &&
-            (homeZoneFilter === "all" || homeZoneFilter === homeSections.power.slug) &&
-            renderAsymmetricTier(homeSections.power, "Tầng 3")}
+          {/* TIER 3: ASYMMETRIC 1+4 */}
+          {homeSections.tier3Asym &&
+            (homeZoneFilter === "all" || homeZoneFilter === homeSections.tier3Asym.slug) &&
+            renderAsymmetricTier(homeSections.tier3Asym, "Tầng 3")}
 
-          {/* TIER 4: DU LỊCH */}
-          {homeSections.travel &&
-            (homeZoneFilter === "all" || homeZoneFilter === homeSections.travel.slug) &&
-            renderAsymmetricTier(homeSections.travel, "Tầng 4")}
+          {/* TIER 4: ASYMMETRIC 1+4 */}
+          {homeSections.tier4Asym &&
+            (homeZoneFilter === "all" || homeZoneFilter === homeSections.tier4Asym.slug) &&
+            renderAsymmetricTier(homeSections.tier4Asym, "Tầng 4")}
 
-          {/* EXTRA HOME SECTIONS */}
-          {homeSections.extras.map((sec) =>
-            homeZoneFilter === "all" || homeZoneFilter === sec.slug ? renderGrid4Tier(sec, "Mục thêm") : null
-          )}
+          {/* TIER 5: SECOND 4-COL GRID */}
+          {homeSections.tier5Grid &&
+            (homeZoneFilter === "all" || homeZoneFilter === homeSections.tier5Grid.slug) &&
+            renderGrid4Tier(homeSections.tier5Grid, "Tầng 5")}
 
-          {/* TIER 5: THỂ THAO (LEFT 8/12) + SIDEBAR TRANG CHỦ (RIGHT 4/12) */}
+          {/* BOTTOM TIER: VERTICAL LIST (LEFT 8/12) + HOMEPAGE SIDEBAR (RIGHT 4/12) */}
           {(homeZoneFilter === "all" || homeZoneFilter === "bottom") && (
             <div className="cms-webmap-tier">
               <div className="cms-webmap-tier-head">
                 <div style={{ display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap" }}>
-                  <span className="cms-webmap-tier-num">Tầng 5</span>
+                  <span className="cms-webmap-tier-num">{homeSections.tier5Grid ? "Tầng 6" : "Tầng 5"}</span>
                   <strong style={{ fontSize: 16, color: "#2f3e42" }}>
-                    {homeSections.sport ? homeSections.sport.name : "Thể thao"} &amp; Sidebar
+                    {homeSections.bottomList ? homeSections.bottomList.name : "Thể thao"} &amp; Sidebar
                   </strong>
                 </div>
-                {homeSections.sport && (
+                {homeSections.bottomList && (
                   <button
                     type="button"
-                    onClick={() => openCategoryPage(homeSections.sport!.slug)}
+                    onClick={() => openCategoryPage(homeSections.bottomList!.slug)}
                     className="cms-btn cms-btn-secondary cms-btn-sm"
                   >
                     <FolderOpen size={13} />
-                    <span>Xem mục ({homeSections.sport.total_published ?? homeSections.sport.articles.length})</span>
+                    <span>Xem mục ({homeSections.bottomList.total_published ?? homeSections.bottomList.articles.length})</span>
                   </button>
                 )}
               </div>
 
               <div className="cms-webmap-tier-body">
                 <div className="cms-webmap-bottom">
-                  {/* LEFT 8/12: SPORT VERTICAL LIST */}
+                  {/* LEFT 8/12: VERTICAL LIST */}
                   <div className="cms-webmap-col">
                     <div className="cms-webmap-col-head">
                       <div style={{ display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap" }}>
                         <strong style={{ fontSize: 14, color: "#223040" }}>
-                          {homeSections.sport ? homeSections.sport.name : "Thể thao"}
+                          {homeSections.bottomList ? homeSections.bottomList.name : "Thể thao"}
                         </strong>
-                        {homeSections.sport && (
+                        {homeSections.bottomList && (
                           <span className="cms-badge cms-badge-green">
-                            {homeSections.sport.articles.length}/{homeSections.sport.limit}
+                            {homeSections.bottomList.articles.length}/{homeSections.bottomList.limit}
                           </span>
                         )}
                       </div>
-                      {homeSections.sport && canAdd && (
+                      {homeSections.bottomList && canAdd && (
                         <Link
-                          to={`/articles/new?category_id=${homeSections.sport.id}`}
+                          to={`/articles/new?category_id=${homeSections.bottomList.id}`}
                           className="cms-btn cms-btn-primary cms-btn-sm"
                         >
                           <Plus size={12} />
@@ -1276,13 +1305,13 @@ export function PlacementWorkspace({
                       )}
                     </div>
 
-                    {!homeSections.sport ? (
-                      <div style={{ color: "#6c7781", fontSize: 13 }}>Chưa cấu hình mục Thể thao.</div>
+                    {!homeSections.bottomList ? (
+                      <div style={{ color: "#6c7781", fontSize: 13 }}>Chưa cấu hình mục danh sách cuối trang.</div>
                     ) : (
                       <div style={{ display: "flex", flexDirection: "column", gap: 9 }}>
-                        {Array.from({ length: homeSections.sport.limit }, (_, idx) => {
+                        {Array.from({ length: homeSections.bottomList.limit }, (_, idx) => {
                           const slot = idx + 1;
-                          const sportSec = homeSections.sport!;
+                          const sportSec = homeSections.bottomList!;
                           const art = sportSec.articles[idx] ?? null;
                           return (
                             <div key={slot} className="cms-slot-row">

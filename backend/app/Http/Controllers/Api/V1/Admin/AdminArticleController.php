@@ -1544,12 +1544,34 @@ class AdminArticleController extends Controller
             ->orderBy('id')
             ->get(['id', 'name', 'slug', 'display_order', 'show_on_home']);
 
-        $sections = $homeCategories->map(function (Category $category) use ($homeSectionMeta) {
-            $limit = $this->categorySectionLimit($category);
-            $meta = $homeSectionMeta[$category->slug] ?? [
-                'layout' => 'grid_4',
-                'layout_label' => "Lưới 4 cột ngang ({$limit} bài)",
-            ];
+        $hasLegacyHomeSlugs = $homeCategories->contains(
+            fn (Category $c) => in_array($c->slug, ['chuyen-la', 'suc-manh-so', 'tin-the-thao'], true)
+        );
+
+        $sections = $homeCategories->values()->map(function (Category $category, int $secIdx) use ($homeSectionMeta, $hasLegacyHomeSlugs) {
+            if ($hasLegacyHomeSlugs && isset($homeSectionMeta[$category->slug])) {
+                $meta = $homeSectionMeta[$category->slug];
+                $limit = $this->categorySectionLimit($category);
+            } else {
+                [$meta, $limit] = match (true) {
+                    $secIdx === 0 || $secIdx === 3 => [
+                        ['layout' => 'grid_4', 'layout_label' => 'Lưới 4 cột ngang (4 bài)'],
+                        4,
+                    ],
+                    $secIdx === 1 || $secIdx === 2 => [
+                        ['layout' => 'asymmetric_1_4', 'layout_label' => 'Bên trái 1 bài lớn + Bên phải 4 bài nhỏ'],
+                        5,
+                    ],
+                    $secIdx === 4 => [
+                        ['layout' => 'vertical_6', 'layout_label' => 'Cột trái danh sách dọc (6 bài)'],
+                        6,
+                    ],
+                    default => [
+                        ['layout' => 'grid_2', 'layout_label' => 'Lưới 2 cột ngang (4 bài)'],
+                        4,
+                    ],
+                };
+            }
             $branchIds = $category->activeBranchIds();
             $totalPublished = Article::published()->whereIn('category_id', $branchIds)->count();
             $articles = Article::published()
@@ -1568,9 +1590,12 @@ class AdminArticleController extends Controller
                     if ($meta['layout'] === 'asymmetric_1_4') {
                         $arr['position_side'] = $idx === 0 ? 'left' : 'right';
                         $arr['position_label'] = $idx === 0 ? 'Bên trái (Bài lớn)' : "Bên phải · Bài #{$idx}";
-                    } elseif ($meta['layout'] === 'grid_4') {
+                    } elseif ($meta['layout'] === 'grid_4' || $meta['layout'] === 'grid_2') {
+                        $cols = $meta['layout'] === 'grid_2' ? 2 : 4;
                         $arr['position_side'] = 'grid';
-                        $arr['position_label'] = 'Cột '.($idx + 1).'/4';
+                        $arr['position_label'] = $meta['layout'] === 'grid_2'
+                            ? 'Ô #'.($idx + 1)
+                            : 'Cột '.($idx + 1)."/{$cols}";
                     } else {
                         $arr['position_side'] = 'left';
                         $arr['position_label'] = 'Cột trái · Bài #'.($idx + 1);
@@ -1594,11 +1619,25 @@ class AdminArticleController extends Controller
 
         $homeCategoryIds = $homeCategories->pluck('id')->map(fn ($id) => (int) $id)->all();
 
-        $allActiveCategories = Category::active()
+        $rawActiveCategories = Category::active()
             ->with('parent:id,name,slug')
             ->orderBy('display_order')
             ->orderBy('id')
             ->get(['id', 'parent_id', 'name', 'slug', 'display_order', 'show_on_home']);
+
+        $childrenByParent = $rawActiveCategories->whereNotNull('parent_id')->groupBy('parent_id');
+        $allActiveCategories = collect();
+        foreach ($rawActiveCategories->whereNull('parent_id') as $rootCat) {
+            $allActiveCategories->push($rootCat);
+            foreach ($childrenByParent->get($rootCat->id, collect()) as $childCat) {
+                $allActiveCategories->push($childCat);
+            }
+        }
+        foreach ($rawActiveCategories as $maybeOrphan) {
+            if (! $allActiveCategories->contains('id', $maybeOrphan->id)) {
+                $allActiveCategories->push($maybeOrphan);
+            }
+        }
 
         $categoryPages = $allActiveCategories->map(function (Category $category) {
             $perPage = 6;
@@ -1747,11 +1786,35 @@ class AdminArticleController extends Controller
             return 6;
         }
 
-        return match ($category->slug) {
-            'chuyen-la' => 4,
-            'suc-manh-so', 'du-lich' => 5,
-            'tin-the-thao' => 6,
-            default => $category->show_on_home ? 4 : 6,
-        };
+        $homeRoots = Category::active()
+            ->whereNull('parent_id')
+            ->where('show_on_home', true)
+            ->orderBy('display_order')
+            ->orderBy('id')
+            ->pluck('slug')
+            ->all();
+
+        $hasLegacy = in_array('chuyen-la', $homeRoots, true)
+            || in_array('suc-manh-so', $homeRoots, true)
+            || in_array('tin-the-thao', $homeRoots, true);
+
+        if ($hasLegacy) {
+            return match ($category->slug) {
+                'chuyen-la' => 4,
+                'suc-manh-so', 'du-lich' => 5,
+                'tin-the-thao' => 6,
+                default => $category->show_on_home ? 4 : 6,
+            };
+        }
+
+        $idx = array_search($category->slug, $homeRoots, true);
+        if ($idx === 1 || $idx === 2) {
+            return 5;
+        }
+        if ($idx === 4) {
+            return 6;
+        }
+
+        return $category->show_on_home ? 4 : 6;
     }
 }

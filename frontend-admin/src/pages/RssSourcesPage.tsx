@@ -327,7 +327,7 @@ export function RssSourcesPage() {
               >
                 {categories.map((cat) => (
                   <option key={cat.id} value={cat.id}>
-                    {cat.name}
+                    {cat.parent ? `— ${cat.name} (${cat.parent.name})` : cat.name}
                   </option>
                 ))}
               </select>

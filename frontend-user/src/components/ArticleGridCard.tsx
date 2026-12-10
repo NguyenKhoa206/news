@@ -2,6 +2,7 @@ import React from "react";
 import Link from "next/link";
 import { formatNewsDate } from "@/lib/api";
 import type { ArticleCard } from "@/lib/types";
+import { SafeImg } from "./SafeImg";
 
 export function ArticleGridCard({ article }: { article: ArticleCard }) {
   return (
@@ -9,7 +10,7 @@ export function ArticleGridCard({ article }: { article: ArticleCard }) {
       <div className="blog-image h-[215px]">
         <Link href={`/${article.slug}`} title={article.title} className="block w-full h-full">
           {article.thumbnail_url ? (
-            <img
+            <SafeImg
               src={article.thumbnail_url}
               alt={article.title}
               loading="lazy"

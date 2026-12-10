@@ -15,7 +15,7 @@ export function HotNewsCarousel({ articles }: { articles: ArticleCard[] }) {
   return (
     <div className="mb-[24px] bg-white rounded-2xl border border-[#e2e8f0] p-[20px]">
       <div className="title-module-main">
-        <Link href="/tin-tuc">Tin hot</Link>
+        <Link href="/tin-moi">Tin hot</Link>
       </div>
 
       {currentList.length === 0 ? (

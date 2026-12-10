@@ -16,13 +16,12 @@ interface EditorProps {
   initialFlash?: { ok: boolean; text: string } | null;
 }
 
-const CATEGORY_ZONE_HINTS: Record<string, string> = {
-  "chuyen-la": "Trang chủ · Lưới 4 cột",
-  "suc-manh-so": "Trang chủ · 1 bài lớn + 4 bài nhỏ",
-  "du-lich": "Trang chủ · 1 bài lớn + 4 bài nhỏ",
-  "tin-the-thao": "Trang chủ · Danh sách dọc cột trái",
-  video: "Mục Video & Sidebar trang con",
-};
+function formatCategoryZoneOption(cat: Category): string {
+  const prefix = cat.parent ? `— ${cat.name}` : cat.name;
+  if (!cat.is_active) return `${prefix} (Chuyên mục đang ẩn)`;
+  if (cat.parent) return `${prefix} (Mục con · hiện ở ${cat.parent.name} & trang con)`;
+  return `${prefix} (${cat.show_on_home ? "Trang chủ & Chuyên mục" : "Trang chuyên mục"})`;
+}
 
 const HERO_SLOT_LABELS: Record<number, string> = {
   1: "Hero Trái · Slide 1",
@@ -33,13 +32,6 @@ const HERO_SLOT_LABELS: Record<number, string> = {
   6: "Hero Phải · Banner 1 (Trên)",
   7: "Hero Phải · Banner 2 (Dưới)",
 };
-
-function formatCategoryZoneOption(cat: Category): string {
-  const prefix = cat.parent ? `— ${cat.name}` : cat.name;
-  if (!cat.is_active) return `${prefix} (Chuyên mục đang ẩn)`;
-  const hint = CATEGORY_ZONE_HINTS[cat.slug] ?? (cat.show_on_home ? "Trang chủ & Chuyên mục" : "Trang chuyên mục");
-  return `${prefix} (${hint})`;
-}
 
 function hasMeaningfulContent(html: string): boolean {
   const plain = html.replace(/<[^>]*>/g, "").replace(/&nbsp;/gi, " ").trim();
@@ -540,6 +532,7 @@ function ArticleEditorForm({
                   <img
                     src={thumbnailUrl}
                     alt="Xem trước ảnh đại diện"
+                    referrerPolicy="no-referrer"
                     title={authorLocked ? undefined : "Nhấn để chỉnh sửa ảnh đại diện"}
                     onLoad={(e) => {
                       const w = e.currentTarget.naturalWidth;

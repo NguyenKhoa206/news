@@ -4,6 +4,7 @@ import React, { useState } from "react";
 import Link from "next/link";
 import { formatNewsDate } from "@/lib/api";
 import type { ArticleCard } from "@/lib/types";
+import { SafeImg } from "./SafeImg";
 
 interface TabSidebarWidgetProps {
   leftLabel: string;
@@ -54,7 +55,7 @@ export function TabSidebarWidget({
                 <div className="w-[88px] shrink-0 rounded-xl bg-slate-200 overflow-hidden">
                   <Link href={`/${art.slug}`} title={art.title}>
                     {art.thumbnail_url ? (
-                      <img
+                      <SafeImg
                         src={art.thumbnail_url}
                         alt={art.title}
                         loading="lazy"

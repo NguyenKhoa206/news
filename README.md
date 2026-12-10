@@ -7,8 +7,10 @@
 ## 1. Tính năng nổi bật
 
 ### Cổng độc giả (`frontend-user`)
-- **Giao diện báo chí hiện đại & tối ưu tốc độ:** Xây dựng theo đặc tả [DESIGN.md](./DESIGN.md) và bộ quy chuẩn [design-system/newsup/MASTER.md](./design-system/newsup/MASTER.md); hiệu ứng chuyển trang mượt, thanh menu giới hạn tối đa 6 mục kèm nút trượt `‹` / `›`, hỗ trợ **SSG/ISR** (`revalidate = 60` + `/api/revalidate`), `generateStaticParams` và tải ảnh `fetchPriority="high"` / `loading="lazy"`.
-- **Trang chủ & Tin mới nhất:** Khối Hero (`8/4`: 5 slide + 2 bài phụ), khối **Tin mới nhất** ngay dưới Hero (kèm trang `/tin-moi`), các phân khu chuyên mục (lưới 4 cột, bất đối xứng `1+4`, danh sách dọc), Sidebar `Tin hot`, tab `ĐỌC NHIỀU | MỚI NHẤT`, banner quảng cáo 2×2 và đăng ký bản tin Newsletter.
+- **Giao diện báo chí hiện đại & tối ưu tốc độ:** Xây dựng theo đặc tả [DESIGN.md](./DESIGN.md) và bộ quy chuẩn [design-system/newsup/MASTER.md](./design-system/newsup/MASTER.md); hiệu ứng chuyển trang mượt, thanh menu tối đa 5 chuyên mục gốc kèm nút trượt `‹` / `›`, menu thả xuống chuyên mục con mượt mà (hỗ trợ `:hover` & `:focus-within`), trang `/gioi-thieu`, hỗ trợ **SSG/ISR** (`revalidate = 60` + `/api/revalidate`), `generateStaticParams` tuần tự (`staticGenerationMaxConcurrency: 1`) và tải ảnh `fetchPriority="high"` / `loading="lazy"`.
+- **Hệ thống chuyên mục đa cấp (6 chuyên mục gốc + 12 chuyên mục con):** Thời sự (*Pháp luật, Dân sinh*), Thế giới (*Quân sự, Kinh tế thế giới*), Kinh doanh (*Bất động sản, Chứng khoán*), Công nghệ (*Khoa học, Sản phẩm số*), Thể thao (*Bóng đá Việt Nam, Bóng đá Quốc tế*), Du lịch (*Khám phá, Ẩm thực - Điểm đến*).
+- **Chống mất ảnh & chống tràn khung bài viết:** Thành phần `<SafeImg />` (`referrerPolicy="no-referrer"` + SVG fallback tự động) kết hợp `enhanceArticleHtml` và CSS `.article-rte` giữ ảnh, bảng biểu, video/iframe hiển thị trọn vẹn trong khung ở mọi kích thước màn hình.
+- **Trang chủ & Tin mới nhất:** Khối Hero (`8/4`: 5 slide + 2 bài phụ), khối **Tin mới nhất** ngay dưới Hero (kèm trang `/tin-moi`), các phân khu chuyên mục (lưới 4 cột, bất đối xứng `1+4`, danh sách dọc cột trái, lưới 2 cột), Sidebar `Tin hot`, tab `ĐỌC NHIỀU | MỚI NHẤT`, banner quảng cáo 2×2 và đăng ký bản tin Newsletter.
 - **Tìm kiếm tức thì & toàn trang:** Ô tìm kiếm ở header hiện dropdown gợi ý bài viết trùng từ khóa ngay khi gõ (highlight tiếng Việt có dấu/không dấu), kết hợp trang `/search` dùng **Meilisearch** và tự động fallback sang MySQL xếp hạng khi Meilisearch tắt.
 - **Tài khoản, Bảo mật & Cookie chuẩn thương mại:**
   - Xác thực bằng cookie **`HttpOnly`** thời hạn 1 ngày (`1440` phút) kèm cookie dấu hiệu phiên (`newsup_user_logged_in`) tránh request thừa.
@@ -19,12 +21,12 @@
 ### Hệ thống Quản trị CMS (`frontend-admin`)
 - **Phân quyền động RBAC 5 hành động:** Tách biệt tài khoản quản trị (`admin`) và độc giả (`members`), phân quyền theo ma trận `manage / add / edit / del / update`, hỗ trợ cookie `HttpOnly` (`newsup_cms_token`) và Google reCAPTCHA v2 khi đăng nhập.
 - **Quản lý Bài viết, Vị trí hiển thị & Media:**
-  - Sơ đồ **Phân khu hiển thị** trực quan (ghim 7 vị trí Hero, Tin Hot, thứ tự chuyên mục, đổi logo ở Banner quảng cáo, cấu hình Footer).
-  - Trình soạn thảo bài viết tích hợp chỉnh kích thước/căn lề ảnh và **Trình chỉnh sửa ảnh** (cắt, xoay, lật, làm nét, chọn định dạng).
-- **Tự động lấy tin từ nguồn khác (`/rss-sources`):**
-  - Hỗ trợ **RSS 2.0 / Atom** (gợi ý sẵn VnExpress, Tuổi Trẻ, Dân Trí hoặc thêm URL tùy chỉnh), bóc tách toàn văn và ảnh gốc, chống SSRF và chống trùng tuyệt đối qua `source_hash` (SHA-256).
+  - Sơ đồ **Phân khu hiển thị** (`PlacementWorkspace`) đồng bộ 1:1 với 6 tầng giao diện trang chủ thực tế (ghim 7 vị trí Hero, Tin Hot, lưới 4 cột, bất đối xứng `1+4`, danh sách dọc, mục thêm 2 cột), xem trước theo từng trang chuyên mục cha/con, đổi logo ở Banner quảng cáo và cấu hình Footer.
+  - Trình soạn thảo bài viết (`.cms-rte-body`) chống tràn khung, tích hợp chỉnh kích thước/căn lề ảnh và **Trình chỉnh sửa ảnh** (cắt, xoay, lật, làm nét, chọn định dạng).
+- **Chuẩn hóa HTML & Tự động lấy tin từ nguồn khác (`/rss-sources`):**
+  - Hỗ trợ **RSS 2.0 / Atom** với **20 nguồn gợi ý sẵn** (VnExpress, Tuổi Trẻ, Thanh Niên, Dân Trí cho cả chuyên mục gốc lẫn chuyên mục con) hoặc thêm URL tùy chỉnh; tự động làm sạch wrapper crawler (`<picture>`, `.fig-picture`, `position: absolute`, nâng ảnh lazy `/thumb_w/30/` → `/thumb_w/990/`), chống SSRF và chống trùng qua `source_hash` (SHA-256).
   - Bấm lấy ngay trên CMS hoặc chạy tự động mỗi **15 phút** qua `php artisan news:fetch-rss` (`schedule:work`).
-- **Kiểm duyệt & Tin nhắn hỗ trợ realtime:** Quản lý Chuyên mục đa cấp, Thẻ, Bình luận, Banner, Độc giả, Nhân sự, Newsletter, Nhật ký kiểm toán (`adminlogs`) và **Tin nhắn hỗ trợ** (`/chats`) có **badge đỏ báo số tin chưa đọc realtime** ngay trên thanh sidebar.
+- **Kiểm duyệt & Tin nhắn hỗ trợ realtime:** Quản lý Chuyên mục đa cấp (hiển thị cây cha → con thống nhất), Thẻ, Bình luận, Banner, Độc giả, Nhân sự, Newsletter, Nhật ký kiểm toán (`adminlogs`) và **Tin nhắn hỗ trợ** (`/chats`) có **badge đỏ báo số tin chưa đọc realtime** ngay trên thanh sidebar.
 
 ---
 
@@ -64,8 +66,8 @@ news/
 ├── frontend-user/               # Cổng độc giả Next.js App Router (:3000)
 │   ├── public/images/           # Tài nguyên ảnh tĩnh & logo mặc định
 │   └── src/
-│       ├── app/                 # Trang chủ, /tin-moi, /[slug], /bai-viet/[slug], /chuyen-muc/[slug], /search, /tag/[slug], /account/*, /api/revalidate
-│       ├── components/          # SiteHeader, HeaderSearch, HeroSection, HomeSections, CookieConsent, SupportChatWidget...
+│       ├── app/                 # Trang chủ, /tin-moi, /gioi-thieu, /[slug], /bai-viet/[slug], /chuyen-muc/[slug], /search, /tag/[slug], /account/*, /api/revalidate
+│       ├── components/          # SiteHeader, SafeImg, HeaderSearch, HeroSection, HomeSections, CategoryPageView, ArticleDetailView, CookieConsent, SupportChatWidget...
 │       └── lib/                 # api.ts, auth-context.tsx, settings-context.tsx, cookies.ts, echo.ts, types.ts
 ├── frontend-admin/              # Trang quản trị CMS React + Vite (:5173)
 │   └── src/
@@ -180,10 +182,10 @@ Truy cập trang quản trị CMS tại: `http://localhost:5173`
 
 ## 6. Kiểm thử & Build kiểm chứng
 
-- **Backend** (yêu cầu database test `newsup_test` có cùng cấu trúc `newsup_db`):
+- **Backend** (yêu cầu database test `newsup_test` có cùng cấu trúc `newsup_db`; hiện đạt **33 passed / 558 assertions**):
   ```powershell
   cd backend
-  php artisan test
+  php artisan test --compact
   ```
 - **Frontend Độc giả:**
   ```powershell

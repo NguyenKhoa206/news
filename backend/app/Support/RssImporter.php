@@ -515,22 +515,52 @@ class RssImporter
     {
         $xpath = new DOMXPath($dom);
 
-        // Normalize lazy-loaded images inside extracted article node
+        // Remove <meta> tags and unwrap HTML5 <source> / <picture> / .fig-picture wrappers without losing nested <img>
+        foreach ($xpath->query('.//meta', $root) ?: [] as $metaTag) {
+            $metaTag->parentNode?->removeChild($metaTag);
+        }
+
+        foreach ($xpath->query('.//source | .//picture | .//div[contains(concat(" ", normalize-space(@class), " "), " fig-picture ")]', $root) ?: [] as $wrapper) {
+            if (! $wrapper instanceof DOMElement || ! $wrapper->parentNode) {
+                continue;
+            }
+            while ($wrapper->firstChild) {
+                $wrapper->parentNode->insertBefore($wrapper->firstChild, $wrapper);
+            }
+            $wrapper->parentNode->removeChild($wrapper);
+        }
+
         foreach ($xpath->query('.//img', $root) ?: [] as $img) {
             if (! $img instanceof DOMElement) {
                 continue;
             }
             $realSrc = trim($img->getAttribute('data-src') ?: $img->getAttribute('data-original') ?: $img->getAttribute('data-lazy-src'));
+            if ($realSrc === '') {
+                $srcset = trim($img->getAttribute('data-srcset') ?: $img->getAttribute('srcset'));
+                if ($srcset !== '' && preg_match('/^(https?:\/\/\S+)/i', $srcset, $sm)) {
+                    $realSrc = $sm[1];
+                }
+            }
             $currentSrc = trim($img->getAttribute('src'));
-            $chosen = $realSrc !== '' ? $realSrc : $currentSrc;
+            $isPlaceholderSrc = $currentSrc === ''
+                || str_starts_with($currentSrc, 'data:image/gif')
+                || str_starts_with($currentSrc, 'data:image/svg')
+                || preg_match('#/thumb_w/\d{1,2}/#', $currentSrc) === 1;
+            $chosen = ($realSrc !== '' && $isPlaceholderSrc) ? $realSrc : $currentSrc;
             if ($chosen === '' || str_starts_with($chosen, 'data:image/gif')) {
                 $img->parentNode?->removeChild($img);
                 continue;
             }
-            $img->setAttribute('src', self::resolveUrl($chosen, $baseUrl));
+            $chosen = preg_replace('#/thumb_w/\d{1,2}/#', '/thumb_w/990/', $chosen) ?? $chosen;
+            $img->setAttribute('src', self::resolveUrl(html_entity_decode($chosen, ENT_QUOTES | ENT_HTML5, 'UTF-8'), $baseUrl));
             $img->removeAttribute('data-src');
             $img->removeAttribute('data-original');
+            $img->removeAttribute('data-lazy-src');
             $img->removeAttribute('srcset');
+            $img->removeAttribute('data-srcset');
+            $img->removeAttribute('width');
+            $img->removeAttribute('height');
+            $img->removeAttribute('style');
         }
 
         $chunks = [];

@@ -726,11 +726,20 @@ a {
   min-height: 440px;
   max-height: 680px;
   overflow-y: auto;
+  overflow-x: hidden;
+  max-width: 100%;
+  min-width: 0;
+  word-break: break-word;
+  overflow-wrap: anywhere;
   outline: none;
   font-size: 15px;
   line-height: 1.72;
   color: #0c0c0c;
   background: #ffffff;
+}
+.cms-rte-body * {
+  max-width: 100%;
+  box-sizing: border-box;
 }
 
 .cms-rte-wrap.fullscreen .cms-rte-body {
@@ -808,25 +817,33 @@ a {
   margin: 0 0 12px;
 }
 
-.cms-rte-body figure {
-  margin: 16px 0;
-  max-width: 100%;
+.cms-rte-body figure,
+.cms-rte-body .fig-picture {
+  display: block !important;
+  position: static !important;
+  width: auto !important;
+  max-width: 100% !important;
+  height: auto !important;
+  padding-bottom: 0 !important;
+  margin: 16px auto;
   text-align: center;
+  overflow: hidden;
 }
 
 .cms-rte-body img {
-  max-width: 100%;
-  width: auto;
-  height: auto;
-  display: block;
+  position: static !important;
+  max-width: 100% !important;
+  width: auto !important;
+  height: auto !important;
+  max-height: none !important;
+  display: block !important;
   margin: 8px auto;
   cursor: pointer;
 }
 
-.cms-rte-body img[style*="width: 100%"]:not([data-custom-size="1"]),
-.cms-rte-body img[style*="width:100%"]:not([data-custom-size="1"]) {
-  width: auto !important;
-  max-width: 100%;
+.cms-rte-body img[data-custom-size="1"] {
+  max-width: 100% !important;
+  height: auto !important;
 }
 
 .cms-rte-body figcaption {
@@ -837,7 +854,10 @@ a {
 }
 
 .cms-rte-body table {
+  display: block;
   width: 100%;
+  max-width: 100%;
+  overflow-x: auto;
   border-collapse: collapse;
   margin: 16px 0;
   font-size: 14px;
@@ -1063,6 +1083,7 @@ a {
   border: 1px solid #dce1e6;
   background: #fafbfc;
   padding: 13px;
+  min-width: 0;
 }
 
 .cms-webmap-col-head {
@@ -1115,6 +1136,8 @@ a {
   background: #ffffff;
   display: flex;
   flex-direction: column;
+  min-width: 0;
+  overflow: hidden;
   transition: border-color 0.15s ease, box-shadow 0.15s ease;
 }
 

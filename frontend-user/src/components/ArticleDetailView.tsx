@@ -17,6 +17,7 @@ import { SubpageSidebar } from "./SubpageSidebar";
 import { CommentSection } from "./CommentSection";
 import { ReadingProgressBar } from "./ReadingProgressBar";
 import { ArticleViewCount } from "./ArticleViewCount";
+import { SafeImg } from "./SafeImg";
 
 interface ArticleDetailViewProps {
   menuCategories: Category[];
@@ -57,8 +58,8 @@ export function ArticleDetailView({
 
       <main className="newsup-container pb-[20px]">
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-[28px]">
-          <div className="lg:col-span-8">
-            <article className="bg-white rounded-2xl border border-[#e2e8f0] p-[22px] sm:p-[36px] shadow-xs">
+          <div className="lg:col-span-8 min-w-0">
+            <article className="bg-white rounded-2xl border border-[#e2e8f0] p-[22px] sm:p-[36px] shadow-xs overflow-hidden">
               {article.category && (
                 <Link
                   href={`/${article.category.slug}`}
@@ -121,7 +122,7 @@ export function ArticleDetailView({
               {/* Featured image fallback for CMS articles without inline <img> */}
               {article.thumbnail_url && !article.video_url && !article.content.includes("<img") && (
                 <div className="mb-[26px]">
-                  <img
+                  <SafeImg
                     src={article.thumbnail_url}
                     alt={article.title}
                     fetchPriority="high"
@@ -133,7 +134,7 @@ export function ArticleDetailView({
 
               {/* Article Rich Content */}
               <div
-                className="article-rte max-w-[74ch]"
+                className="article-rte max-w-[74ch] w-full min-w-0 overflow-x-hidden"
                 dangerouslySetInnerHTML={{ __html: enhanceArticleHtml(article.content) }}
               />
 
@@ -176,7 +177,7 @@ export function ArticleDetailView({
               <div className="my-[24px] rounded-2xl overflow-hidden border border-[#e2e8f0]">
                 {articleBottomBanners.map((b) => (
                   <a key={b.id} href={b.target_url || "#"} className="block">
-                    <img
+                    <SafeImg
                       src={b.image_url}
                       alt={b.title}
                       loading="lazy"
@@ -201,7 +202,7 @@ export function ArticleDetailView({
                       className="group flex items-start gap-3.5 p-2.5 rounded-xl border border-[#f1f5f9] hover:border-[#32c997] hover:bg-[#f8fafc] transition-colors"
                     >
                       {rel.thumbnail_url ? (
-                        <img
+                        <SafeImg
                           src={rel.thumbnail_url}
                           alt={rel.title}
                           loading="lazy"

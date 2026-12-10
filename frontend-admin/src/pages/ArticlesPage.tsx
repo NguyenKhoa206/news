@@ -743,6 +743,7 @@ export function ArticlesPage() {
           src={art.thumbnail_url}
           alt=""
           decoding="async"
+          referrerPolicy="no-referrer"
           style={{ width: 64, height: 42, objectFit: "cover", display: "block", border: "1px solid #e2e6ea" }}
         />
       ) : (

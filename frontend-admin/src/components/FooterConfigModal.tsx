@@ -25,50 +25,96 @@ interface FooterConfigModalProps {
 }
 
 const DEFAULT_COLUMN_TITLES = [
-  "Về chúng tôi",
+  "Chuyên mục",
+  "Khám phá",
+  "Tòa soạn",
+  "Tài khoản",
   "Hỗ trợ",
-  "Dịch vụ",
-  "Hướng dẫn",
-  "Điều khoản",
-  "Tin mới",
+  "Chính sách",
 ];
 
 const FALLBACK_LINKS: FooterLinkItem[] = [
-  { label: "Trang chủ", href: "/" },
-  { label: "Tin tức", href: "/tin-tuc" },
-  { label: "Chuyện lạ", href: "/chuyen-la" },
-  { label: "Sức mạnh số", href: "/suc-manh-so" },
-  { label: "Du lịch", href: "/du-lich" },
-  { label: "Thể thao", href: "/tin-the-thao" },
+  { label: "Thời sự", href: "/thoi-su" },
+  { label: "Thế giới", href: "/the-gioi" },
+  { label: "Kinh doanh", href: "/kinh-doanh" },
+  { label: "Công nghệ", href: "/cong-nghe" },
+  { label: "Thể thao", href: "/the-thao" },
 ];
 
 function cloneLinks(links: FooterLinkItem[]): FooterLinkItem[] {
   return links.map((l) => ({ label: l.label, href: l.href }));
 }
 
-function buildDefaultColumns(defaultLinks: FooterLinkItem[]): FooterColumnState[] {
-  return DEFAULT_COLUMN_TITLES.map((title) => ({
-    title,
-    links: cloneLinks(defaultLinks),
-  }));
+function buildDefaultColumns(categoryLinks: FooterLinkItem[]): FooterColumnState[] {
+  return [
+    {
+      title: "Chuyên mục",
+      links: cloneLinks(categoryLinks),
+    },
+    {
+      title: "Khám phá",
+      links: [
+        { label: "Trang chủ", href: "/" },
+        { label: "Tin mới nhất", href: "/tin-moi" },
+        { label: "Du lịch", href: "/du-lich" },
+        { label: "Tìm kiếm bài viết", href: "/search" },
+      ],
+    },
+    {
+      title: "Tòa soạn",
+      links: [
+        { label: "Giới thiệu NewsUp", href: "/gioi-thieu#gioi-thieu" },
+        { label: "Quy trình biên tập", href: "/gioi-thieu#bien-tap" },
+        { label: "Hợp tác & Quảng cáo", href: "/gioi-thieu#quang-cao" },
+        { label: "Liên hệ tòa soạn", href: "/gioi-thieu#lien-he" },
+      ],
+    },
+    {
+      title: "Tài khoản",
+      links: [
+        { label: "Thông tin tài khoản", href: "/account" },
+        { label: "Đăng nhập", href: "/account/login" },
+        { label: "Đăng ký thành viên", href: "/account/register" },
+        { label: "Quên mật khẩu", href: "/account/forgot-password" },
+      ],
+    },
+    {
+      title: "Hỗ trợ",
+      links: [
+        { label: "Hướng dẫn sử dụng", href: "/gioi-thieu#huong-dan" },
+        { label: "Góp ý & Báo lỗi", href: "/gioi-thieu#lien-he" },
+        { label: "Tìm kiếm nhanh", href: "/search" },
+      ],
+    },
+    {
+      title: "Chính sách",
+      links: [
+        { label: "Điều khoản sử dụng", href: "/gioi-thieu#dieu-khoan" },
+        { label: "Chính sách bảo mật", href: "/gioi-thieu#bao-mat" },
+        { label: "Chính sách Cookie", href: "/gioi-thieu#cookie" },
+      ],
+    },
+  ];
 }
 
 function parseFooterColumns(raw: string | null | undefined, defaultLinks: FooterLinkItem[]): FooterColumnState[] {
-  if (!raw) return buildDefaultColumns(defaultLinks);
+  const defaults = buildDefaultColumns(defaultLinks);
+  if (!raw) return defaults;
   try {
     const parsed = JSON.parse(raw) as unknown;
     if (Array.isArray(parsed) && parsed.length > 0) {
       return DEFAULT_COLUMN_TITLES.map((fallbackTitle, idx) => {
+        const fallbackCol = defaults[idx] ?? { title: fallbackTitle, links: cloneLinks(defaultLinks) };
         const item = parsed[idx];
         if (typeof item === "string") {
           return {
-            title: item.trim() || fallbackTitle,
-            links: cloneLinks(defaultLinks),
+            title: item.trim() || fallbackCol.title,
+            links: cloneLinks(fallbackCol.links),
           };
         }
         if (item && typeof item === "object") {
           const obj = item as { title?: unknown; links?: unknown };
-          const title = typeof obj.title === "string" && obj.title.trim() ? obj.title.trim() : fallbackTitle;
+          const title = typeof obj.title === "string" && obj.title.trim() ? obj.title.trim() : fallbackCol.title;
           const links = Array.isArray(obj.links)
             ? obj.links
                 .filter(
@@ -87,16 +133,16 @@ function parseFooterColumns(raw: string | null | undefined, defaultLinks: Footer
             : [];
           return {
             title,
-            links: links.length > 0 ? links : cloneLinks(defaultLinks),
+            links: links.length > 0 ? links : cloneLinks(fallbackCol.links),
           };
         }
-        return { title: fallbackTitle, links: cloneLinks(defaultLinks) };
+        return fallbackCol;
       });
     }
   } catch {
     // Fallback to default columns
   }
-  return buildDefaultColumns(defaultLinks);
+  return defaults;
 }
 
 export function FooterConfigModal({ open, onClose, onSaved }: FooterConfigModalProps) {
@@ -106,11 +152,11 @@ export function FooterConfigModal({ open, onClose, onSaved }: FooterConfigModalP
   const [defaultLinks, setDefaultLinks] = useState<FooterLinkItem[]>(() => cloneLinks(FALLBACK_LINKS));
   const [columns, setColumns] = useState<FooterColumnState[]>(() => buildDefaultColumns(FALLBACK_LINKS));
   const [activeColIdx, setActiveColIdx] = useState(0);
-  const [copyrightOwner, setCopyrightOwner] = useState("Avent Team");
-  const [providerName, setProviderName] = useState("NewsUp");
+  const [copyrightOwner, setCopyrightOwner] = useState("NewsUp");
+  const [providerName, setProviderName] = useState("Avent Team");
   const [contactPhone, setContactPhone] = useState("1900 6750");
-  const [contactEmail, setContactEmail] = useState("contact@newsup.local");
-  const [showContact, setShowContact] = useState(false);
+  const [contactEmail, setContactEmail] = useState("nvakhoahcb06@gmail.com");
+  const [showContact, setShowContact] = useState(true);
 
   useEffect(() => {
     if (!open) return;
@@ -141,10 +187,7 @@ export function FooterConfigModal({ open, onClose, onSaved }: FooterConfigModalP
           .slice(0, 5);
         const computedDefaultLinks: FooterLinkItem[] =
           rootMenuCats.length > 0
-            ? [
-                { label: "Trang chủ", href: "/" },
-                ...rootMenuCats.map((c) => ({ label: c.name, href: `/${c.slug}` })),
-              ]
+            ? rootMenuCats.map((c) => ({ label: c.name, href: `/${c.slug}` }))
             : cloneLinks(FALLBACK_LINKS);
 
         const map = new Map<string, string | null>();
@@ -155,11 +198,11 @@ export function FooterConfigModal({ open, onClose, onSaved }: FooterConfigModalP
         setDefaultLinks(computedDefaultLinks);
         setColumns(parseFooterColumns(map.get("footer_columns"), computedDefaultLinks));
         setActiveColIdx(0);
-        setCopyrightOwner((map.get("footer_copyright_owner") || "").trim() || "Avent Team");
-        setProviderName((map.get("footer_provider") || "").trim() || "NewsUp");
+        setCopyrightOwner((map.get("footer_copyright_owner") || "").trim() || "NewsUp");
+        setProviderName((map.get("footer_provider") || "").trim() || "Avent Team");
         setContactPhone((map.get("contact_phone") || "").trim() || "1900 6750");
-        setContactEmail((map.get("contact_email") || "").trim() || "contact@newsup.local");
-        setShowContact(map.get("footer_show_contact") === "1");
+        setContactEmail((map.get("contact_email") || "").trim() || "nvakhoahcb06@gmail.com");
+        setShowContact(map.get("footer_show_contact") !== "0");
       } catch (err) {
         if (active) {
           setError(err instanceof Error ? err.message : "Không thể tải cấu hình Giao diện & Footer.");
@@ -179,9 +222,9 @@ export function FooterConfigModal({ open, onClose, onSaved }: FooterConfigModalP
 
   const handleResetAllDefaults = () => {
     setColumns(buildDefaultColumns(defaultLinks));
-    setCopyrightOwner("Avent Team");
-    setProviderName("NewsUp");
-    setShowContact(false);
+    setCopyrightOwner("NewsUp");
+    setProviderName("Avent Team");
+    setShowContact(true);
   };
 
   const updateColTitle = (idx: number, nextTitle: string) => {
@@ -220,12 +263,10 @@ export function FooterConfigModal({ open, onClose, onSaved }: FooterConfigModalP
   };
 
   const resetColumnLinks = (colIdx: number) => {
+    const defaults = buildDefaultColumns(defaultLinks);
+    const fallback = defaults[colIdx] ?? { title: DEFAULT_COLUMN_TITLES[colIdx], links: cloneLinks(defaultLinks) };
     setColumns((prev) =>
-      prev.map((col, i) =>
-        i === colIdx
-          ? { title: DEFAULT_COLUMN_TITLES[colIdx], links: cloneLinks(defaultLinks) }
-          : col
-      )
+      prev.map((col, i) => (i === colIdx ? fallback : col))
     );
   };
 
@@ -244,8 +285,8 @@ export function FooterConfigModal({ open, onClose, onSaved }: FooterConfigModalP
     setSaving(true);
     setError("");
     try {
-      const owner = copyrightOwner.trim() || "Avent Team";
-      const provider = providerName.trim() || "NewsUp";
+      const owner = copyrightOwner.trim() || "NewsUp";
+      const provider = providerName.trim() || "Avent Team";
       await adminApi("/admin/settings", {
         method: "PUT",
         body: JSON.stringify({
@@ -477,7 +518,7 @@ export function FooterConfigModal({ open, onClose, onSaved }: FooterConfigModalP
                   type="email"
                   value={contactEmail}
                   onChange={(e) => setContactEmail(e.target.value)}
-                  placeholder="contact@newsup.local"
+                  placeholder="nvakhoahcb06@gmail.com"
                   className="cms-input"
                 />
               </div>

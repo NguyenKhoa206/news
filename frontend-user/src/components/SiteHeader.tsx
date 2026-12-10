@@ -87,12 +87,11 @@ export function SiteHeader({ menuCategories }: SiteHeaderProps) {
             <Link href="/tin-moi" className="topbar-mn">
               Tin mới nhất
             </Link>
-            <Link href="/tin-tuc" className="topbar-mn">
-              Tin tức
-            </Link>
-            <Link href="/tin-the-thao" className="topbar-mn">
-              Thể thao
-            </Link>
+            {menuCategories.slice(0, 2).map((cat) => (
+              <Link key={cat.id} href={`/${cat.slug}`} className="topbar-mn">
+                {cat.name}
+              </Link>
+            ))}
           </div>
 
           <div className="accoutlink ml-auto flex items-center gap-2.5">
@@ -187,8 +186,17 @@ export function SiteHeader({ menuCategories }: SiteHeaderProps) {
                     key={cat.id}
                     className={`header-nav-item relative ${isActivePath(href) ? "active" : ""}`}
                   >
-                    <Link href={href} className="header-nav-link">
-                      {cat.name}
+                    <Link href={href} className="header-nav-link gap-1">
+                      <span>{cat.name}</span>
+                      {hasChildren && (
+                        <svg width="12" height="12" viewBox="0 0 20 20" fill="currentColor" aria-hidden="true" className="opacity-70">
+                          <path
+                            fillRule="evenodd"
+                            d="M5.23 7.21a.75.75 0 011.06.02L10 11.168l3.71-3.938a.75.75 0 111.08 1.04l-4.25 4.5a.75.75 0 01-1.08 0l-4.25-4.5a.75.75 0 01.02-1.06z"
+                            clipRule="evenodd"
+                          />
+                        </svg>
+                      )}
                     </Link>
                     {hasChildren && (
                       <ul className="header-dropdown m-0 list-none">

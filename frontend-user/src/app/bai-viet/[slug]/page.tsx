@@ -15,7 +15,7 @@ import { ArticleDetailView } from "@/components/ArticleDetailView";
 export const revalidate = 60;
 
 export async function generateStaticParams() {
-  return getPrewarmSlugs({ includeCategories: false, limit: 20 });
+  return getPrewarmSlugs({ includeCategories: false, limit: 8 });
 }
 
 interface ArticleResponse {
