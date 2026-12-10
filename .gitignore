@@ -13,6 +13,8 @@ docker/
 dumps/
 install-docker.bat
 danh-sach-tai-khoan.txt
+/DESIGN.md
+/README.md
 
 # Environment & secrets
 .env
